@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --background: #f1f3f5;
+  --foreground: #24313d;
+  --surface: #ffffff;
+  --surface-muted: #e8edf1;
+  --border: #dce2e7;
+  --muted: #667583;
+  --primary: #225e3a;
+  --primary-hover: #194b2e;
+  --primary-foreground: #ffffff;
+  --primary-soft: #e3efe6;
+  --sidebar: #2d4053;
+  --sidebar-border: #415366;
+  --sidebar-foreground: #f2f5f8;
+  --sidebar-muted: #c1ccd6;
+  --sidebar-hover: #3a5066;
+  --sidebar-active: #339bd2;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-hover: var(--sidebar-hover);
+  --color-sidebar-active: var(--sidebar-active);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #141b23;
+  --foreground: #e8edf2;
+  --surface: #1d2732;
+  --surface-muted: #293542;
+  --border: #354351;
+  --muted: #aab6c2;
+  --primary: #82cf9a;
+  --primary-hover: #9cddb0;
+  --primary-foreground: #14251a;
+  --primary-soft: #263d2e;
+  --sidebar: #182532;
+  --sidebar-border: #2c3b49;
+  --sidebar-foreground: #edf2f6;
+  --sidebar-muted: #afbdc9;
+  --sidebar-hover: #243747;
+  --sidebar-active: #287fab;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --background: #141b23;
+    --foreground: #e8edf2;
+    --surface: #1d2732;
+    --surface-muted: #293542;
+    --border: #354351;
+    --muted: #aab6c2;
+    --primary: #82cf9a;
+    --primary-hover: #9cddb0;
+    --primary-foreground: #14251a;
+    --primary-soft: #263d2e;
+    --sidebar: #182532;
+    --sidebar-border: #2c3b49;
+    --sidebar-foreground: #edf2f6;
+    --sidebar-muted: #afbdc9;
+    --sidebar-hover: #243747;
+    --sidebar-active: #287fab;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
