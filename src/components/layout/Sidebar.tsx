@@ -4,16 +4,11 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-
-const links = [
-  { href: "/home", label: "Início", icon: "dashboard" },
-  { href: "/products", label: "Produtos", icon: "package" },
-  { href: "/customers", label: "Clientes", icon: "users" },
-  { href: "/sellers", label: "Vendedores", icon: "seller" },
-  { href: "/companies", label: "Empresas", icon: "building" },
-] as const;
-
-type NavigationIconName = (typeof links)[number]["icon"];
+import {
+  getActiveNavigationItem,
+  navigationItems,
+} from "@/src/config/navigation";
+import type { NavigationIconName } from "@/src/config/navigation";
 
 function NavigationIcon({ name }: { name: NavigationIconName }) {
   const iconProps = {
@@ -74,6 +69,7 @@ function NavigationIcon({ name }: { name: NavigationIconName }) {
 export default function Sidebar() {
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const activeItem = getActiveNavigationItem(pathname);
 
   return (
     <aside
@@ -142,10 +138,8 @@ export default function Sidebar() {
         aria-label="Navegação principal"
         className="flex-1 space-y-2 p-3"
       >
-        {links.map(({ href, label, icon }) => {
-          const active =
-            pathname === href || pathname.startsWith(`${href}/`);
-
+        {navigationItems.map(({ href, label, icon }) => {
+          const active = activeItem?.href === href;
           return (
             <Link
               key={href}
