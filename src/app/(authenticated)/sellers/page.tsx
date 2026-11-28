@@ -163,56 +163,61 @@ export default function SellersPage() {
             </table>
           </div>
 
-          {result.totalPages > 1 && (
-            <nav
-              aria-label="Paginação de vendedores"
-              className="mt-4 flex items-center justify-end gap-3"
-            >
-              <button
-                type="button"
-                disabled={page <= 1}
-                onClick={() => setPage((currentPage) => currentPage - 1)}
-                className="rounded-xl border border-border px-4 py-2 disabled:opacity-50"
-              >
-                Anterior
-              </button>
-
-              <span>
-                Página {result.page} de {result.totalPages}
-              </span>
-
-              <button
-                type="button"
-                disabled={page >= result.totalPages}
-                onClick={() => setPage((currentPage) => currentPage + 1)}
-                className="rounded-xl border border-border px-4 py-2 disabled:opacity-50"
-              >
-                Próxima
-              </button>
-            </nav>
-          )}
         </>
       )}
 
-      <div className="mt-4 flex items-center justify-end gap-2">
-        <label htmlFor="page-size" className="text-sm text-muted">
-          Itens por página
-        </label>
-        <select
-          id="page-size"
-          value={pageSize}
-          onChange={(event) => {
-            setPageSize(Number(event.target.value));
-            setPage(1);
-          }}
-          className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground"
-        >
-          {PAGE_SIZE_OPTIONS.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+        {!loading && !error && result && (
+          <nav
+            aria-label="Paginação de vendedores"
+            className="flex items-center justify-start gap-3 text-sm text-muted"
+          >
+            <button
+              type="button"
+              aria-label="Página anterior"
+              disabled={page <= 1}
+              onClick={() => setPage((currentPage) => currentPage - 1)}
+              className="rounded-xl border border-border px-4 py-2 text-muted disabled:opacity-50"
+            >
+              {"<"}
+            </button>
+
+            <span className="text-muted">
+              Página {result.page} de {Math.max(result.totalPages, 1)}
+            </span>
+
+            <button
+              type="button"
+              aria-label="Próxima página"
+              disabled={page >= Math.max(result.totalPages, 1)}
+              onClick={() => setPage((currentPage) => currentPage + 1)}
+              className="rounded-xl border border-border px-4 py-2 text-muted disabled:opacity-50"
+            >
+              {">"}
+            </button>
+          </nav>
+        )}
+
+        <div className="ml-auto flex items-center justify-end gap-2">
+          <label htmlFor="page-size" className="text-sm text-muted">
+            Itens por página
+          </label>
+          <select
+            id="page-size"
+            value={pageSize}
+            onChange={(event) => {
+              setPageSize(Number(event.target.value));
+              setPage(1);
+            }}
+            className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground"
+          >
+            {PAGE_SIZE_OPTIONS.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       <Modal
