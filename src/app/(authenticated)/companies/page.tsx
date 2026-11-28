@@ -87,9 +87,8 @@ export default function CompaniesPage() {
   }
 
   return (
-    <section aria-labelledby="companies-title" className="mx-auto w-full max-w-7xl">
+    <section aria-label="Empresas" className="mx-auto w-full max-w-7xl">
       <div className="mb-6 flex items-center justify-between gap-4">
-        <h1 id="companies-title" className="text-2xl font-semibold">Empresas</h1>
         <CreateButton onClick={() => setCreateModalOpen(true)}>Nova empresa</CreateButton>
       </div>
 

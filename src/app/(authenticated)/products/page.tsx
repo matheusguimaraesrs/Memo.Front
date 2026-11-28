@@ -122,9 +122,8 @@ export default function ProductsPage() {
   const companyNames = new Map(companies.map((company) => [company.id, company.name]));
 
   return (
-    <section aria-labelledby="products-title" className="mx-auto w-full max-w-7xl">
+    <section aria-label="Produtos" className="mx-auto w-full max-w-7xl">
       <div className="mb-6 flex items-center justify-between gap-4">
-        <h1 id="products-title" className="text-2xl font-semibold">Produtos</h1>
         <CreateButton onClick={() => setCreateModalOpen(true)}>Novo produto</CreateButton>
       </div>
 

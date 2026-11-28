@@ -108,7 +108,7 @@ export default function SellersPage() {
     }
 
     return (
-    <section aria-labelledby="sellers-title" className="mx-auto w-full max-w-7xl">
+    <section aria-label="Vendedores" className="mx-auto w-full max-w-7xl">
       <div className="mb-6 flex items-center justify-between gap-4">
         <CreateButton
           onClick={openCreateModal}

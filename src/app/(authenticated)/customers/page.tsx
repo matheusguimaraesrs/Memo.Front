@@ -87,9 +87,8 @@ export default function CustomersPage() {
   }
 
   return (
-    <section aria-labelledby="customers-title" className="mx-auto w-full max-w-7xl">
+    <section aria-label="Clientes" className="mx-auto w-full max-w-7xl">
       <div className="mb-6 flex items-center justify-between gap-4">
-        <h1 id="customers-title" className="text-2xl font-semibold">Clientes</h1>
         <CreateButton onClick={() => setCreateModalOpen(true)}>Novo cliente</CreateButton>
       </div>
 
