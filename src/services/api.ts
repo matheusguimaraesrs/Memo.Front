@@ -6,7 +6,7 @@ interface ApiProblemDetails {
 
 export class ApiError extends Error {
     constructor(
-        public readonly satus: number,
+        public readonly status: number,
         message: string,
     ) {
         super(message);
@@ -16,20 +16,20 @@ export class ApiError extends Error {
 
 const API_BASE_URL = "/api";
 
-async function mensagemDeErro(response:Response) : Promise<string> {
+async function getErrorMessage(response: Response): Promise<string> {
     try {
         const problem = (await response.json()) as ApiProblemDetails;
-        const errosDeValidacao = Object.values(problem.errors ?? {}).flat();
+        const validationErrors = Object.values(problem.errors ?? {}).flat();
 
         return (
-            errosDeValidacao.join(" ") ||
+            validationErrors.join(" ") ||
             problem.detail ||
             problem.title ||
             response.statusText ||
-            `Erro HTTP ${response.status}`
+            `HTTP error ${response.status}`
         );
     } catch {
-        return response.statusText || `Erro HTTP ${response.status}`;
+        return response.statusText || `HTTP error ${response.status}`;
     }
 }
 
@@ -46,7 +46,7 @@ async function request<T>(path:string, init?:RequestInit) : Promise<T> {
     });
 
     if (!response.ok) {
-        throw new ApiError(response.status, await mensagemDeErro(response));
+        throw new ApiError(response.status, await getErrorMessage(response));
     }
 
     if (response.status === 204) {
