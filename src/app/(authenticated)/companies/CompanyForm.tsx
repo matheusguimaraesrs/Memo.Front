@@ -14,7 +14,7 @@ export default function CompanyForm({ company, onSubmit, onCancel }: CompanyForm
   const commissionId = useId();
   const [name, setName] = useState(company?.name ?? "");
   const [commission, setCommission] = useState(
-    company ? String(company.commission) : "",
+    company ? String(company.commissionPercentage) : "",
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,7 +32,7 @@ export default function CompanyForm({ company, onSubmit, onCancel }: CompanyForm
 
     setSaving(true);
     try {
-      await onSubmit({ name: trimmedName, commission: parsedCommission });
+      await onSubmit({ name: trimmedName, commissionPercentage: parsedCommission });
     } catch (submitError: unknown) {
       setError(
         submitError instanceof Error

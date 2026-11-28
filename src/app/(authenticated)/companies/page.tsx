@@ -111,7 +111,7 @@ export default function CompaniesPage() {
                 {result.items.map((company) => (
                   <tr key={company.id} className="border-b border-border last:border-0">
                     <td className="px-4 py-3">{company.name}</td>
-                    <td className="px-4 py-3">{company.commission}%</td>
+                    <td className="px-4 py-3">{company.commissionPercentage}%</td>
                     <td className="px-4 py-2">
                       <div className="flex justify-end gap-1">
                         <UpdateButton
