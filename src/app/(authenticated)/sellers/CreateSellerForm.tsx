@@ -1,6 +1,12 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
+import FieldError from "@/src/components/ui/FieldError";
+import {
+  ApiError,
+  clearFieldValidationErrors,
+  getFieldValidationErrors,
+} from "@/src/services/api";
 import type { SellerInput } from "@/src/types/seller";
 
 interface CreateSellerFormProps {
@@ -18,36 +24,48 @@ export default function CreateSellerForm({ onSubmit, onCancel }: CreateSellerFor
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
+  const nameErrors = getFieldValidationErrors(fieldErrors, "Name");
+  const loginErrors = getFieldValidationErrors(fieldErrors, "Login");
+  const passwordErrors = getFieldValidationErrors(fieldErrors, "Password");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setFieldErrors({});
 
     const trimmedName = name.trim();
     const trimmedLogin = login.trim();
-    if (!trimmedName || !trimmedLogin || !password) {
-      setError("Preencha todos os campos.");
-      return;
-    }
-
     setSaving(true);
     try {
       await onSubmit({ name: trimmedName, login: trimmedLogin, password });
     } catch (submitError: unknown) {
-      setError(
-        submitError instanceof Error
-          ? submitError.message
-          : "Não foi possível criar o vendedor.",
-      );
+      if (submitError instanceof ApiError) {
+        const validationErrors = submitError.validationErrors;
+        const hasFieldErrors = ["Name", "Login", "Password"]
+          .some((field) => getFieldValidationErrors(validationErrors, field).length > 0);
+
+        if (hasFieldErrors) {
+          setFieldErrors(validationErrors);
+        } else {
+          setError(submitError.message);
+        }
+      } else {
+        setError(
+          submitError instanceof Error
+            ? submitError.message
+            : "Não foi possível criar o vendedor.",
+        );
+      }
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
+    <form onSubmit={handleSubmit} noValidate className="space-y-5">
       {error && (
-        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+        <p role="alert" className="text-sm text-red-600">
           {error}
         </p>
       )}
@@ -61,13 +79,18 @@ export default function CreateSellerForm({ onSubmit, onCancel }: CreateSellerFor
           name="name"
           type="text"
           required
-          maxLength={100}
           autoComplete="name"
           value={name}
-          onChange={(event) => setName(event.target.value)}
+          aria-invalid={nameErrors.length > 0}
+          aria-describedby={nameErrors.length > 0 ? `${nameId}-errors` : undefined}
+          onChange={(event) => {
+            setName(event.target.value);
+            setFieldErrors((current) => clearFieldValidationErrors(current, "Name"));
+          }}
           disabled={saving}
           className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary"
         />
+        <FieldError id={`${nameId}-errors`} messages={nameErrors} />
         <p className="text-xs text-muted">Máximo de 100 caracteres.</p>
       </div>
 
@@ -80,13 +103,18 @@ export default function CreateSellerForm({ onSubmit, onCancel }: CreateSellerFor
           name="login"
           type="text"
           required
-          maxLength={15}
           autoComplete="username"
           value={login}
-          onChange={(event) => setLogin(event.target.value)}
+          aria-invalid={loginErrors.length > 0}
+          aria-describedby={loginErrors.length > 0 ? `${loginId}-errors` : undefined}
+          onChange={(event) => {
+            setLogin(event.target.value);
+            setFieldErrors((current) => clearFieldValidationErrors(current, "Login"));
+          }}
           disabled={saving}
           className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary"
         />
+        <FieldError id={`${loginId}-errors`} messages={loginErrors} />
         <p className="text-xs text-muted">Máximo de 15 caracteres.</p>
       </div>
 
@@ -100,10 +128,14 @@ export default function CreateSellerForm({ onSubmit, onCancel }: CreateSellerFor
             name="password"
             type={showPassword ? "text" : "password"}
             required
-            maxLength={20}
             autoComplete="new-password"
             value={password}
-            onChange={(event) => setPassword(event.target.value)}
+            aria-invalid={passwordErrors.length > 0}
+            aria-describedby={passwordErrors.length > 0 ? `${passwordId}-errors` : undefined}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              setFieldErrors((current) => clearFieldValidationErrors(current, "Password"));
+            }}
             disabled={saving}
             className="w-full rounded-xl border border-border bg-surface px-3 py-2 pr-11 text-foreground outline-none focus:border-primary"
           />
@@ -131,6 +163,7 @@ export default function CreateSellerForm({ onSubmit, onCancel }: CreateSellerFor
             </svg>
           </button>
         </div>
+        <FieldError id={`${passwordId}-errors`} messages={passwordErrors} />
         <p className="text-xs text-muted">Máximo de 20 caracteres.</p>
       </div>
 

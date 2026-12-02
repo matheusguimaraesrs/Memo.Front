@@ -21,8 +21,4 @@ export const customersService = {
   update(id: string, data: CustomerInput) {
     return api.put<void>(`/customers/${encodeURIComponent(id)}`, data);
   },
-
-  delete(id: string) {
-    return api.delete(`/customers/${encodeURIComponent(id)}`);
-  },
 };

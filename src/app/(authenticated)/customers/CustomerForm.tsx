@@ -1,9 +1,14 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import FieldError from "@/src/components/ui/FieldError";
 import {
-  BRAZILIAN_STATES,
-  type BrazilianState,
+  ApiError,
+  clearFieldValidationErrors,
+  getFieldValidationErrors,
+} from "@/src/services/api";
+import { postalCodesService } from "@/src/services/postalCodes";
+import {
   type Customer,
   type CustomerAddress,
   type CustomerInput,
@@ -21,7 +26,7 @@ const EMPTY_ADDRESS: CustomerAddress = {
   street: "",
   neighborhood: "",
   city: "",
-  state: "AC",
+  state: "",
 };
 
 export default function CustomerForm({ customer, onSubmit, onCancel }: CustomerFormProps) {
@@ -38,6 +43,24 @@ export default function CustomerForm({ customer, onSubmit, onCancel }: CustomerF
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
+  const [postalCodeLookupLoading, setPostalCodeLookupLoading] = useState(false);
+  const [postalCodeLookupError, setPostalCodeLookupError] = useState<string | null>(null);
+  const postalCodeLookupController = useRef<AbortController | null>(null);
+  const lastLookedUpPostalCode = useRef<string | null>(null);
+  const nameErrors = getFieldValidationErrors(fieldErrors, "Name");
+  const postalCodeErrors = getFieldValidationErrors(fieldErrors, "PostalCode");
+  const postalCodeFieldErrors = [
+    ...postalCodeErrors,
+    ...(postalCodeLookupError ? [postalCodeLookupError] : []),
+  ];
+  const numberErrors = getFieldValidationErrors(fieldErrors, "Number");
+  const streetErrors = getFieldValidationErrors(fieldErrors, "Street");
+  const neighborhoodErrors = getFieldValidationErrors(fieldErrors, "Neighborhood");
+  const cityErrors = getFieldValidationErrors(fieldErrors, "City");
+  const stateErrors = getFieldValidationErrors(fieldErrors, "State");
+
+  useEffect(() => () => postalCodeLookupController.current?.abort(), []);
 
   function updateAddress<Key extends keyof CustomerAddress>(
     key: Key,
@@ -46,9 +69,81 @@ export default function CustomerForm({ customer, onSubmit, onCancel }: CustomerF
     setAddress((current) => ({ ...current, [key]: value }));
   }
 
+  async function lookupAddressByPostalCode(postalCode: string) {
+    if (!/^\d{8}$/.test(postalCode) || lastLookedUpPostalCode.current === postalCode) return;
+
+    postalCodeLookupController.current?.abort();
+    const controller = new AbortController();
+    const addressAtLookup = address;
+    postalCodeLookupController.current = controller;
+    lastLookedUpPostalCode.current = postalCode;
+    setPostalCodeLookupLoading(true);
+    setPostalCodeLookupError(null);
+
+    try {
+      const lookup = await postalCodesService.lookup(postalCode, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!lookup) {
+        setPostalCodeLookupError("CEP não encontrado.");
+        return;
+      }
+
+      setAddress((current) => ({
+        ...current,
+        street: lookup.street && current.street === addressAtLookup.street
+          ? lookup.street
+          : current.street,
+        neighborhood: lookup.neighborhood && current.neighborhood === addressAtLookup.neighborhood
+          ? lookup.neighborhood
+          : current.neighborhood,
+        city: lookup.city && current.city === addressAtLookup.city
+          ? lookup.city
+          : current.city,
+        state: current.state === addressAtLookup.state ? lookup.state : current.state,
+      }));
+      setFieldErrors((current) =>
+        ["Street", "Neighborhood", "City", "State"].reduce(
+          (errors, field) => clearFieldValidationErrors(errors, field),
+          current,
+        ),
+      );
+    } catch (lookupError: unknown) {
+      if (controller.signal.aborted) return;
+      lastLookedUpPostalCode.current = null;
+      setPostalCodeLookupError(
+        lookupError instanceof Error
+          ? lookupError.message
+          : "Não foi possível consultar o CEP. Tente novamente.",
+      );
+    } finally {
+      if (!controller.signal.aborted) {
+        postalCodeLookupController.current = null;
+        setPostalCodeLookupLoading(false);
+      }
+    }
+  }
+
+  function handlePostalCodeChange(value: string) {
+    const postalCode = value.replace(/^(\d{5})-(\d{3})$/, "$1$2");
+    if (postalCode !== address.postalCode) {
+      postalCodeLookupController.current?.abort();
+      postalCodeLookupController.current = null;
+      lastLookedUpPostalCode.current = null;
+      setPostalCodeLookupLoading(false);
+    }
+
+    setPostalCodeLookupError(null);
+    updateAddress("postalCode", postalCode);
+    setFieldErrors((current) => clearFieldValidationErrors(current, "PostalCode"));
+    if (/^\d{8}$/.test(postalCode)) {
+      void lookupAddressByPostalCode(postalCode);
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setFieldErrors({});
     const trimmedName = name.trim();
     const trimmedAddress = {
       ...address,
@@ -59,29 +154,43 @@ export default function CustomerForm({ customer, onSubmit, onCancel }: CustomerF
       city: address.city.trim(),
     };
 
-    if (!trimmedName || Object.values(trimmedAddress).some((value) => !value)) {
-      setError("Preencha todos os campos.");
-      return;
-    }
-
     setSaving(true);
     try {
       await onSubmit({ name: trimmedName, address: trimmedAddress });
     } catch (submitError: unknown) {
-      setError(
-        submitError instanceof Error
-          ? submitError.message
-          : `Não foi possível ${customer ? "atualizar" : "criar"} o cliente.`,
-      );
+      if (submitError instanceof ApiError) {
+        const validationErrors = submitError.validationErrors;
+        const hasFieldErrors = [
+          "Name",
+          "PostalCode",
+          "Number",
+          "Street",
+          "Neighborhood",
+          "City",
+          "State",
+        ].some((field) => getFieldValidationErrors(validationErrors, field).length > 0);
+
+        if (hasFieldErrors) {
+          setFieldErrors(validationErrors);
+        } else {
+          setError(submitError.message);
+        }
+      } else {
+        setError(
+          submitError instanceof Error
+            ? submitError.message
+            : `Não foi possível ${customer ? "atualizar" : "criar"} o cliente.`,
+        );
+      }
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
+    <form onSubmit={handleSubmit} noValidate className="space-y-5">
       {error && (
-        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+        <p role="alert" className="text-sm text-red-600">
           {error}
         </p>
       )}
@@ -92,13 +201,18 @@ export default function CustomerForm({ customer, onSubmit, onCancel }: CustomerF
           id={nameId}
           name="name"
           required
-          maxLength={100}
           autoComplete="name"
           value={name}
-          onChange={(event) => setName(event.target.value)}
+          aria-invalid={nameErrors.length > 0}
+          aria-describedby={nameErrors.length > 0 ? `${nameId}-errors` : undefined}
+          onChange={(event) => {
+            setName(event.target.value);
+            setFieldErrors((current) => clearFieldValidationErrors(current, "Name"));
+          }}
           disabled={saving}
           className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary"
         />
+        <FieldError id={`${nameId}-errors`} messages={nameErrors} />
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -108,16 +222,25 @@ export default function CustomerForm({ customer, onSubmit, onCancel }: CustomerF
             id={postalCodeId}
             name="postalCode"
             inputMode="numeric"
-            pattern="[0-9]{8}"
             title="Informe os 8 dígitos do CEP."
             required
-            maxLength={8}
             autoComplete="postal-code"
             value={address.postalCode}
-            onChange={(event) => updateAddress("postalCode", event.target.value.replace(/\D/g, "").slice(0, 8))}
+            aria-invalid={postalCodeFieldErrors.length > 0}
+            aria-describedby={[
+              ...(postalCodeFieldErrors.length > 0 ? [`${postalCodeId}-errors`] : []),
+              ...(postalCodeLookupLoading ? [`${postalCodeId}-status`] : []),
+            ].join(" ") || undefined}
+            onChange={(event) => handlePostalCodeChange(event.target.value)}
             disabled={saving}
             className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary"
           />
+          {postalCodeLookupLoading && (
+            <p id={`${postalCodeId}-status`} role="status" className="text-sm text-muted">
+              Buscando endereço pelo CEP...
+            </p>
+          )}
+          <FieldError id={`${postalCodeId}-errors`} messages={postalCodeFieldErrors} />
         </div>
         <div className="space-y-2">
           <label htmlFor={numberId} className="block text-sm font-medium">Número</label>
@@ -125,12 +248,17 @@ export default function CustomerForm({ customer, onSubmit, onCancel }: CustomerF
             id={numberId}
             name="number"
             required
-            maxLength={20}
             value={address.number}
-            onChange={(event) => updateAddress("number", event.target.value)}
+            aria-invalid={numberErrors.length > 0}
+            aria-describedby={numberErrors.length > 0 ? `${numberId}-errors` : undefined}
+            onChange={(event) => {
+              updateAddress("number", event.target.value);
+              setFieldErrors((current) => clearFieldValidationErrors(current, "Number"));
+            }}
             disabled={saving}
             className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary"
           />
+          <FieldError id={`${numberId}-errors`} messages={numberErrors} />
         </div>
       </div>
 
@@ -140,13 +268,18 @@ export default function CustomerForm({ customer, onSubmit, onCancel }: CustomerF
           id={streetId}
           name="street"
           required
-          maxLength={150}
           autoComplete="address-line1"
           value={address.street}
-          onChange={(event) => updateAddress("street", event.target.value)}
+          aria-invalid={streetErrors.length > 0}
+          aria-describedby={streetErrors.length > 0 ? `${streetId}-errors` : undefined}
+          onChange={(event) => {
+            updateAddress("street", event.target.value);
+            setFieldErrors((current) => clearFieldValidationErrors(current, "Street"));
+          }}
           disabled={saving}
           className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary"
         />
+        <FieldError id={`${streetId}-errors`} messages={streetErrors} />
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -156,12 +289,17 @@ export default function CustomerForm({ customer, onSubmit, onCancel }: CustomerF
             id={neighborhoodId}
             name="neighborhood"
             required
-            maxLength={100}
             value={address.neighborhood}
-            onChange={(event) => updateAddress("neighborhood", event.target.value)}
+            aria-invalid={neighborhoodErrors.length > 0}
+            aria-describedby={neighborhoodErrors.length > 0 ? `${neighborhoodId}-errors` : undefined}
+            onChange={(event) => {
+              updateAddress("neighborhood", event.target.value);
+              setFieldErrors((current) => clearFieldValidationErrors(current, "Neighborhood"));
+            }}
             disabled={saving}
             className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary"
           />
+          <FieldError id={`${neighborhoodId}-errors`} messages={neighborhoodErrors} />
         </div>
         <div className="space-y-2">
           <label htmlFor={cityId} className="block text-sm font-medium">Cidade</label>
@@ -169,31 +307,41 @@ export default function CustomerForm({ customer, onSubmit, onCancel }: CustomerF
             id={cityId}
             name="city"
             required
-            maxLength={100}
             autoComplete="address-level2"
             value={address.city}
-            onChange={(event) => updateAddress("city", event.target.value)}
+            aria-invalid={cityErrors.length > 0}
+            aria-describedby={cityErrors.length > 0 ? `${cityId}-errors` : undefined}
+            onChange={(event) => {
+              updateAddress("city", event.target.value);
+              setFieldErrors((current) => clearFieldValidationErrors(current, "City"));
+            }}
             disabled={saving}
             className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary"
           />
+          <FieldError id={`${cityId}-errors`} messages={cityErrors} />
         </div>
       </div>
 
       <div className="space-y-2">
-        <label htmlFor={stateId} className="block text-sm font-medium">Estado</label>
-        <select
+        <label htmlFor={stateId} className="block text-sm font-medium">Estado (UF)</label>
+        <input
           id={stateId}
           name="state"
           required
           value={address.state}
-          onChange={(event) => updateAddress("state", event.target.value as BrazilianState)}
+          aria-invalid={stateErrors.length > 0}
+          aria-describedby={stateErrors.length > 0 ? `${stateId}-errors` : undefined}
+          onChange={(event) => {
+            updateAddress("state", event.target.value);
+            setFieldErrors((current) => clearFieldValidationErrors(current, "State"));
+          }}
           disabled={saving}
           className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary"
-        >
-          {BRAZILIAN_STATES.map((state) => (
-            <option key={state} value={state}>{state}</option>
-          ))}
-        </select>
+        />
+        <p className="text-sm text-muted">
+          Preenchido automaticamente pelo CEP; você também pode editar.
+        </p>
+        <FieldError id={`${stateId}-errors`} messages={stateErrors} />
       </div>
 
       <div className="flex justify-end gap-3 border-t border-border pt-4">

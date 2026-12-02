@@ -8,6 +8,7 @@ export class ApiError extends Error {
     constructor(
         public readonly status: number,
         message: string,
+        public readonly validationErrors: Record<string, string[]> = {},
     ) {
         super(message);
         this.name = "ApiError";
@@ -15,21 +16,52 @@ export class ApiError extends Error {
 }
 
 const API_BASE_URL = "/api";
+const inFlightGetRequests = new Map<string, Promise<unknown>>();
 
-async function getErrorMessage(response: Response): Promise<string> {
+export function getFieldValidationErrors(
+    errors: Record<string, string[]>,
+    fieldName: string,
+): string[] {
+    const normalizedFieldName = fieldName.toLowerCase();
+    return Object.entries(errors)
+        .filter(([key]) => key.split(".").at(-1)?.toLowerCase() === normalizedFieldName)
+        .flatMap(([, messages]) => messages);
+}
+
+export function clearFieldValidationErrors(
+    errors: Record<string, string[]>,
+    fieldName: string,
+): Record<string, string[]> {
+    const normalizedFieldName = fieldName.toLowerCase();
+    return Object.fromEntries(
+        Object.entries(errors).filter(
+            ([key]) => key.split(".").at(-1)?.toLowerCase() !== normalizedFieldName,
+        ),
+    );
+}
+
+async function getErrorDetails(response: Response): Promise<{
+    message: string;
+    validationErrors: Record<string, string[]>;
+}> {
     try {
         const problem = (await response.json()) as ApiProblemDetails;
-        const validationErrors = Object.values(problem.errors ?? {}).flat();
+        const validationErrors = problem.errors ?? {};
 
-        return (
-            validationErrors.join(" ") ||
-            problem.detail ||
-            problem.title ||
-            response.statusText ||
-            `HTTP error ${response.status}`
-        );
+        return {
+            message:
+                Object.values(validationErrors).flat().join(" ") ||
+                problem.detail ||
+                problem.title ||
+                response.statusText ||
+                `HTTP error ${response.status}`,
+            validationErrors,
+        };
     } catch {
-        return response.statusText || `HTTP error ${response.status}`;
+        return {
+            message: response.statusText || `HTTP error ${response.status}`,
+            validationErrors: {},
+        };
     }
 }
 
@@ -46,7 +78,8 @@ async function request<T>(path:string, init?:RequestInit) : Promise<T> {
     });
 
     if (!response.ok) {
-        throw new ApiError(response.status, await getErrorMessage(response));
+        const errorDetails = await getErrorDetails(response);
+        throw new ApiError(response.status, errorDetails.message, errorDetails.validationErrors);
     }
 
     if (response.status === 204) {
@@ -58,7 +91,14 @@ async function request<T>(path:string, init?:RequestInit) : Promise<T> {
 
 export const api = {
     get<T>(path:string) : Promise<T> {
-        return request<T>(path, {method: "GET"});
+        const inFlightRequest = inFlightGetRequests.get(path);
+        if (inFlightRequest) return inFlightRequest as Promise<T>;
+
+        const requestPromise = request<T>(path, {method: "GET"}).finally(() => {
+            inFlightGetRequests.delete(path);
+        });
+        inFlightGetRequests.set(path, requestPromise);
+        return requestPromise;
     },
 
     post<T>(path:string, body:unknown) : Promise<T> {

@@ -12,7 +12,7 @@ export interface ProductInput {
   name: string;
   description: string | null;
   unitPrice: number;
-  companyId: string;
+  companyId: string | null;
 }
 
 export type ProductPagedResponse = PagedResponse<Product>;

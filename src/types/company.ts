@@ -8,7 +8,7 @@ export interface Company {
 
 export interface CompanyInput {
   name: string;
-  commissionPercentage: number;
+  commissionPercentage: number | null;
 }
 
 export type CompanyPagedResponse = PagedResponse<Company>;

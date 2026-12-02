@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import CreateButton from "@/src/components/ui/CreateButton";
-import DeleteButton from "@/src/components/ui/DeleteButton";
 import Modal from "@/src/components/ui/Modal";
 import UpdateButton from "@/src/components/ui/UpdateButton";
 import { customersService } from "@/src/services/customers";
@@ -17,9 +16,6 @@ export default function CustomersPage() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
-  const [deletingCustomer, setDeletingCustomer] = useState<Customer | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [result, setResult] = useState<CustomerPagedResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -60,32 +56,6 @@ export default function CustomersPage() {
     setRefreshKey((key) => key + 1);
   }
 
-  async function handleDeleteCustomer() {
-    if (!deletingCustomer) return;
-    setDeleting(true);
-    setDeleteError(null);
-    try {
-      await customersService.delete(deletingCustomer.id);
-      setDeletingCustomer(null);
-      if (result?.items.length === 1 && page > 1) {
-        setPage((currentPage) => currentPage - 1);
-      } else {
-        setRefreshKey((key) => key + 1);
-      }
-    } catch (deleteError: unknown) {
-      setDeleteError(
-        deleteError instanceof Error ? deleteError.message : "Não foi possível excluir o cliente.",
-      );
-    } finally {
-      setDeleting(false);
-    }
-  }
-
-  function openDeleteConfirmation(customer: Customer) {
-    setDeleteError(null);
-    setDeletingCustomer(customer);
-  }
-
   return (
     <section aria-label="Clientes" className="mx-auto w-full max-w-7xl">
       <div className="mb-6 flex items-center justify-between gap-4">
@@ -121,10 +91,6 @@ export default function CustomersPage() {
                         <UpdateButton
                           label={`Alterar cliente ${customer.name}`}
                           onClick={() => setEditingCustomer(customer)}
-                        />
-                        <DeleteButton
-                          label={`Excluir cliente ${customer.name}`}
-                          onClick={() => openDeleteConfirmation(customer)}
                         />
                       </div>
                     </td>
@@ -194,40 +160,6 @@ export default function CustomersPage() {
             onSubmit={handleUpdateCustomer}
             onCancel={() => setEditingCustomer(null)}
           />
-        )}
-      </Modal>
-      <Modal
-        open={deletingCustomer !== null}
-        title="Excluir cliente"
-        onClose={() => { if (!deleting) setDeletingCustomer(null); }}
-      >
-        {deletingCustomer && (
-          <div className="space-y-5">
-            <p>Deseja realmente apagar <strong>{deletingCustomer.name}</strong>?</p>
-            {deleteError && (
-              <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
-                Não foi possível excluir o cliente: {deleteError}
-              </p>
-            )}
-            <div className="flex justify-end gap-3 border-t border-border pt-4">
-              <button
-                type="button"
-                onClick={() => setDeletingCustomer(null)}
-                disabled={deleting}
-                className="rounded-xl border border-border px-4 py-2 text-sm hover:bg-surface-muted disabled:opacity-50"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleDeleteCustomer()}
-                disabled={deleting}
-                className="rounded-xl bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
-              >
-                {deleting ? "Excluindo..." : "Excluir"}
-              </button>
-            </div>
-          </div>
         )}
       </Modal>
     </section>
