@@ -47,6 +47,15 @@ function toLocalDate(date: Date) {
   return toLocalDateTime(date).slice(0, 10);
 }
 
+function getDateLabel(value: string) {
+  const [year, month, day] = value.slice(0, 10).split("-");
+  return year && month && day ? `${day}/${month}/${year}` : "data inválida";
+}
+
+function isFutureDateTime(date: Date) {
+  return date.getTime() > Date.now();
+}
+
 function getTomorrowLocalDate() {
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
@@ -84,7 +93,6 @@ export default function SaleForm({
   const firstInstallmentDateFieldId = useId();
   const installmentIntervalFieldId = useId();
   const invoiceNumberFieldId = useId();
-  const billingDateFieldId = useId();
   const newProductFieldId = useId();
   const newQuantityFieldId = useId();
   const nextItemKey = useRef(0);
@@ -123,11 +131,9 @@ export default function SaleForm({
   const [saleDate, setSaleDate] = useState(() =>
     toLocalDateTime(sale ? new Date(sale.saleDate) : new Date()),
   );
+  const invoiceBillingDate = sale?.invoice?.billingDate.slice(0, 10) ?? saleDate.slice(0, 10);
   const [typeSale, setTypeSale] = useState<SaleType>(sale?.typeSale ?? "SALE");
   const [invoiceNumber, setInvoiceNumber] = useState(sale?.invoice?.invoiceNumber ?? "");
-  const [billingDate, setBillingDate] = useState(
-    sale?.invoice?.billingDate.slice(0, 10) ?? toLocalDate(new Date()),
-  );
   const [selectedProductId, setSelectedProductId] = useState("");
   const [selectedQuantity, setSelectedQuantity] = useState("1");
   const [items, setItems] = useState<SaleItemDraft[]>(
@@ -147,7 +153,6 @@ export default function SaleForm({
   const dateErrors = getFieldValidationErrors(fieldErrors, "SaleDate");
   const typeErrors = getFieldValidationErrors(fieldErrors, "TypeSale");
   const invoiceNumberErrors = getFieldValidationErrors(fieldErrors, "InvoiceNumber");
-  const billingDateErrors = getFieldValidationErrors(fieldErrors, "BillingDate");
   const itemCollectionErrors = getFieldValidationErrors(fieldErrors, "Items");
   const currentCustomerAvailable = customers.some(({ id }) => id === sale?.customerId);
   const currentCompanyAvailable = companies.some(({ id }) => id === sale?.companyId);
@@ -245,7 +250,7 @@ export default function SaleForm({
       setError("Informe uma data e hora válidas para a venda.");
       return;
     }
-    if (parsedSaleDate.getTime() > Date.now()) {
+    if (isFutureDateTime(parsedSaleDate)) {
       setError("A data da venda não pode ser futura.");
       return;
     }
@@ -264,7 +269,7 @@ export default function SaleForm({
     }
 
     const parsedSaleDate = new Date(saleDate);
-    if (!saleDate || Number.isNaN(parsedSaleDate.getTime()) || parsedSaleDate.getTime() > Date.now()) {
+    if (!saleDate || Number.isNaN(parsedSaleDate.getTime()) || isFutureDateTime(parsedSaleDate)) {
       setError("Informe uma data e hora válidas para a venda.");
       setStep("sale");
       return;
@@ -354,13 +359,9 @@ export default function SaleForm({
     }
     if (
       typeSale === "SALE" &&
-      (!invoiceNumber.trim() ||
-        invoiceNumber.trim().length > 100 ||
-        !billingDate ||
-        Number.isNaN(new Date(`${billingDate}T00:00:00`).getTime()) ||
-        billingDate > toLocalDate(new Date()))
+      (!invoiceNumber.trim() || invoiceNumber.trim().length > 100)
     ) {
-      setError("Informe o número da nota fiscal e uma data de faturamento válida, não futura.");
+      setError("Informe um número de nota fiscal válido.");
       return;
     }
 
@@ -375,7 +376,7 @@ export default function SaleForm({
       setStep("sale");
       return;
     }
-    if (parsedSaleDate.getTime() > Date.now()) {
+    if (isFutureDateTime(parsedSaleDate)) {
       setError("A data da venda não pode ser futura.");
       setStep("sale");
       return;
@@ -416,7 +417,7 @@ export default function SaleForm({
           ? cashDueDate
           : undefined,
         invoiceNumber: typeSale === "SALE" ? invoiceNumber.trim() : undefined,
-        billingDate: typeSale === "SALE" ? billingDate : undefined,
+        billingDate: typeSale === "SALE" ? invoiceBillingDate : undefined,
         items: items.map((item) => ({
           productId: item.productId,
           quantity: getQuantity(item.quantity),
@@ -434,7 +435,7 @@ export default function SaleForm({
           "InstallmentIntervalDays",
           "IsInstallmentPayment",
         ];
-        const invoiceFields = ["InvoiceNumber", "BillingDate"];
+        const invoiceFields = ["InvoiceNumber"];
         const hasItemErrors = Object.keys(validationErrors)
           .some((key) => /^items(?:\[\d+\])?/i.test(key));
         const hasSaleErrors = saleFields.some((field) =>
@@ -924,6 +925,11 @@ export default function SaleForm({
                   Esta nota fiscal já foi registrada. O número e a data não podem ser alterados.
                 </p>
               )}
+              <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-muted">
+                Data de faturamento: {sale?.invoice
+                  ? getDateLabel(invoiceBillingDate)
+                  : getDateLabel(invoiceBillingDate)}
+              </p>
               <div className="space-y-2">
                 <label htmlFor={invoiceNumberFieldId} className="block text-sm font-medium">
                   Número da nota fiscal
@@ -944,27 +950,6 @@ export default function SaleForm({
                   className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary disabled:opacity-50"
                 />
                 <FieldError id={`${invoiceNumberFieldId}-errors`} messages={invoiceNumberErrors} />
-              </div>
-              <div className="space-y-2">
-                <label htmlFor={billingDateFieldId} className="block text-sm font-medium">
-                  Data de faturamento
-                </label>
-                <input
-                  id={billingDateFieldId}
-                  type="date"
-                  required
-                  max={toLocalDate(new Date())}
-                  value={billingDate}
-                  aria-invalid={billingDateErrors.length > 0}
-                  aria-describedby={billingDateErrors.length > 0 ? `${billingDateFieldId}-errors` : undefined}
-                  onChange={(event) => {
-                    setBillingDate(event.target.value);
-                    clearFieldError("BillingDate");
-                  }}
-                  disabled={saving || Boolean(sale?.invoice)}
-                  className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary disabled:opacity-50"
-                />
-                <FieldError id={`${billingDateFieldId}-errors`} messages={billingDateErrors} />
               </div>
             </>
           )}

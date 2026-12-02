@@ -1,0 +1,457 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { dashboardService } from "@/src/services/dashboard";
+import type { SaleCashFlowEntry } from "@/src/types/dashboard";
+
+type Period = "year" | "month" | "week" | "day";
+
+interface ChartBucket {
+  key: string;
+  label: string;
+  date: Date;
+  paid: number;
+  unpaid: number;
+}
+
+interface ChartPoint {
+  x: number;
+  y: number;
+  value: number;
+  label: string;
+}
+
+const periods: { value: Period; label: string }[] = [
+  { value: "year", label: "Ano" },
+  { value: "month", label: "Mês" },
+  { value: "week", label: "Semana" },
+  { value: "day", label: "Dia" },
+];
+
+const currencyFormatter = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
+
+const compactCurrencyFormatter = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+function getDateKey(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function getMonthKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function parseDateOnly(value: string) {
+  const [year, month, day] = value.slice(0, 10).split("-").map(Number);
+  if (!year || !month || !day) return null;
+  const date = new Date(year, month - 1, day);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function getPeriodBuckets(referenceDate: Date, period: Period): ChartBucket[] {
+  const today = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate(),
+  );
+
+  if (period === "year") {
+    return Array.from({ length: 12 }, (_, monthIndex) => {
+      const date = new Date(today.getFullYear(), monthIndex, 1);
+      return {
+        key: getMonthKey(date),
+        label: date.toLocaleDateString("pt-BR", { month: "short" }).replace(".", "").toUpperCase(),
+        date,
+        paid: 0,
+        unpaid: 0,
+      };
+    });
+  }
+
+  if (period === "month") {
+    const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+    return Array.from({ length: daysInMonth }, (_, index) => {
+      const date = new Date(today.getFullYear(), today.getMonth(), index + 1);
+      return { key: getDateKey(date), label: String(index + 1), date, paid: 0, unpaid: 0 };
+    });
+  }
+
+  if (period === "week") {
+    const monday = new Date(today);
+    monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+    return Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(monday);
+      date.setDate(monday.getDate() + index);
+      const weekday = date.toLocaleDateString("pt-BR", { weekday: "short" })
+        .replace(".", "")
+        .toUpperCase();
+      return {
+        key: getDateKey(date),
+        label: `${weekday} ${date.getDate()}`,
+        date,
+        paid: 0,
+        unpaid: 0,
+      };
+    });
+  }
+
+  return [{
+    key: getDateKey(today),
+    label: "HOJE",
+    date: today,
+    paid: 0,
+    unpaid: 0,
+  }];
+}
+
+function getBucketKey(date: Date, period: Period) {
+  return period === "year" ? getMonthKey(date) : getDateKey(date);
+}
+
+function buildChartBuckets(
+  entries: SaleCashFlowEntry[],
+  referenceDate: Date,
+  period: Period,
+) {
+  const buckets = getPeriodBuckets(referenceDate, period);
+  const bucketByKey = new Map(buckets.map((bucket) => [bucket.key, bucket]));
+
+  for (const entry of entries) {
+    if (entry.isPaid && entry.paidAt) {
+      const paidDate = new Date(entry.paidAt);
+      if (!Number.isNaN(paidDate.getTime())) {
+        const bucket = bucketByKey.get(getBucketKey(paidDate, period));
+        if (bucket) bucket.paid += entry.amount;
+      }
+    } else if (!entry.isPaid) {
+      const dueDate = parseDateOnly(entry.dueDate);
+      if (dueDate) {
+        const bucket = bucketByKey.get(getBucketKey(dueDate, period));
+        if (bucket) bucket.unpaid += entry.amount;
+      }
+    }
+  }
+
+  return buckets;
+}
+
+function getSmoothPath(points: ChartPoint[]) {
+  if (points.length === 0) return "";
+  const first = points[0];
+  if (points.length === 1) return `M ${first.x} ${first.y}`;
+
+  let path = `M ${first.x} ${first.y}`;
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const previous = points[Math.max(0, index - 1)];
+    const current = points[index];
+    const next = points[index + 1];
+    const following = points[Math.min(points.length - 1, index + 2)];
+    const controlOneX = current.x + (next.x - previous.x) / 6;
+    const controlOneY = current.y + (next.y - previous.y) / 6;
+    const controlTwoX = next.x - (following.x - current.x) / 6;
+    const controlTwoY = next.y - (following.y - current.y) / 6;
+    path += ` C ${controlOneX} ${controlOneY}, ${controlTwoX} ${controlTwoY}, ${next.x} ${next.y}`;
+  }
+  return path;
+}
+
+function getAreaPath(linePath: string, points: ChartPoint[], baseline: number) {
+  if (!linePath || points.length === 0) return "";
+  const first = points[0];
+  const last = points[points.length - 1];
+  return `${linePath} L ${last.x} ${baseline} L ${first.x} ${baseline} Z`;
+}
+
+function getPeriodDescription(period: Period, date: Date) {
+  if (period === "year") return String(date.getFullYear());
+  if (period === "month") {
+    return date.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  }
+  if (period === "week") return "semana atual";
+  return "hoje";
+}
+
+export default function SalesDashboard() {
+  const [entries, setEntries] = useState<SaleCashFlowEntry[]>([]);
+  const [period, setPeriod] = useState<Period>("year");
+  const [referenceDate, setReferenceDate] = useState<Date | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadDashboard() {
+      setLoading(true);
+      setError(null);
+      try {
+        const cashFlowEntries = await dashboardService.getSalesCashFlow();
+        if (active) {
+          setEntries(cashFlowEntries);
+          setReferenceDate(new Date());
+        }
+      } catch (loadError: unknown) {
+        if (active) {
+          setError(
+            loadError instanceof Error
+              ? loadError.message
+              : "Não foi possível carregar os dados do dashboard.",
+          );
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    void loadDashboard();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const buckets = useMemo(
+    () => referenceDate ? buildChartBuckets(entries, referenceDate, period) : [],
+    [entries, period, referenceDate],
+  );
+  const totalPaid = buckets.reduce((total, bucket) => total + bucket.paid, 0);
+  const totalUnpaid = buckets.reduce((total, bucket) => total + bucket.unpaid, 0);
+  const hasData = totalPaid > 0 || totalUnpaid > 0;
+
+  const chartWidth = 920;
+  const chartHeight = 320;
+  const left = 64;
+  const right = 18;
+  const top = 20;
+  const bottom = 48;
+  const plotWidth = chartWidth - left - right;
+  const plotHeight = chartHeight - top - bottom;
+  const baseline = top + plotHeight;
+  const maximum = Math.max(0, ...buckets.map((bucket) => Math.max(bucket.paid, bucket.unpaid)));
+  const scaleMaximum = maximum > 0 ? maximum * 1.15 : 1;
+
+  function createPoints(values: number[], labels: string[]): ChartPoint[] {
+    return values.map((value, index) => ({
+      x: buckets.length === 1
+        ? left + plotWidth / 2
+        : left + (plotWidth * index) / (buckets.length - 1),
+      y: top + plotHeight - (value / scaleMaximum) * plotHeight,
+      value,
+      label: labels[index],
+    }));
+  }
+
+  const paidPoints = createPoints(
+    buckets.map((bucket) => bucket.paid),
+    buckets.map((bucket) => bucket.label),
+  );
+  const unpaidPoints = createPoints(
+    buckets.map((bucket) => bucket.unpaid),
+    buckets.map((bucket) => bucket.label),
+  );
+  const paidPath = getSmoothPath(paidPoints);
+  const unpaidPath = getSmoothPath(unpaidPoints);
+  const paidAreaPath = getAreaPath(paidPath, paidPoints, baseline);
+  const unpaidAreaPath = getAreaPath(unpaidPath, unpaidPoints, baseline);
+  const xLabelInterval = period === "month" ? 5 : 1;
+  const periodDescription = referenceDate
+    ? getPeriodDescription(period, referenceDate)
+    : "";
+  const visiblePaidPoints = paidPoints.filter((point) => point.value > 0);
+  const visibleUnpaidPoints = unpaidPoints.filter((point) => point.value > 0);
+
+  return (
+    <section aria-label="Dashboard de vendas" className="mt-8">
+      <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
+        <div className="flex flex-col gap-5 p-5 sm:p-7 lg:flex-row lg:items-start lg:justify-between">
+          <div className="space-y-4">
+            <div>
+              <p className="text-sm text-muted">Total no período</p>
+              <p className="mt-1 text-3xl font-semibold tracking-tight">
+                {currencyFormatter.format(totalPaid + totalUnpaid)}
+              </p>
+              <p className="mt-1 text-xs text-muted">
+                Pagamentos recebidos e parcelas em aberto · {periodDescription}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs">
+              <div className="flex items-center gap-2">
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-500" />
+                <span>Pagas</span>
+                <strong>{currencyFormatter.format(totalPaid)}</strong>
+              </div>
+              <div className="flex items-center gap-2">
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-blue-500" />
+                <span>Faturadas, em aberto</span>
+                <strong>{currencyFormatter.format(totalUnpaid)}</strong>
+              </div>
+            </div>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Período do gráfico"
+            className="inline-flex w-fit rounded-full bg-surface-muted p-1"
+          >
+            {periods.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={period === option.value}
+                onClick={() => setPeriod(option.value)}
+                className={`rounded-full px-3 py-1.5 text-xs transition-colors ${
+                  period === option.value
+                    ? "bg-blue-600 font-medium text-white"
+                    : "text-muted hover:text-foreground"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="border-t border-border px-3 py-4 sm:px-5">
+          <p className="mb-3 px-2 text-xs text-muted">
+            Pagas pela data do recebimento; em aberto pela data de vencimento.
+          </p>
+          {loading ? (
+            <p role="status" className="px-2 py-12 text-center text-sm text-muted">
+              Carregando dados de vendas...
+            </p>
+          ) : error ? (
+            <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+              Não foi possível carregar o dashboard: {error}
+            </p>
+          ) : (
+            <>
+              <div className="w-full overflow-x-auto">
+                <svg
+                  viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+                  role="img"
+                  aria-label={`Gráfico de vendas pagas e parcelas em aberto para ${periodDescription}`}
+                  className="min-w-[640px] w-full"
+                >
+                  <defs>
+                    <linearGradient id="paid-area-gradient" x1="0" x2="0" y1="0" y2="1">
+                      <stop offset="0%" stopColor="#10b981" stopOpacity="0.22" />
+                      <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
+                    </linearGradient>
+                    <linearGradient id="unpaid-area-gradient" x1="0" x2="0" y1="0" y2="1">
+                      <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.2" />
+                      <stop offset="100%" stopColor="#3b82f6" stopOpacity="0" />
+                    </linearGradient>
+                  </defs>
+
+                  {[0, 0.25, 0.5, 0.75, 1].map((fraction) => {
+                    const y = top + plotHeight * (1 - fraction);
+                    return (
+                      <g key={fraction}>
+                        <line
+                          x1={left}
+                          x2={chartWidth - right}
+                          y1={y}
+                          y2={y}
+                          stroke="var(--border)"
+                          strokeOpacity="0.55"
+                        />
+                        <text
+                          x={left - 10}
+                          y={y + 4}
+                          textAnchor="end"
+                          className="fill-muted text-[11px]"
+                        >
+                          {compactCurrencyFormatter.format(scaleMaximum * fraction)}
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  <path d={paidAreaPath} fill="url(#paid-area-gradient)" />
+                  <path d={unpaidAreaPath} fill="url(#unpaid-area-gradient)" />
+                  <path
+                    d={paidPath}
+                    fill="none"
+                    stroke="#10b981"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d={unpaidPath}
+                    fill="none"
+                    stroke="#3b82f6"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                  />
+
+                  {visiblePaidPoints.map((point) => (
+                    <circle
+                      key={`paid-${point.x}-${point.y}`}
+                      cx={point.x}
+                      cy={point.y}
+                      r="3.5"
+                      fill="#10b981"
+                      stroke="var(--surface)"
+                      strokeWidth="2"
+                    >
+                      <title>{point.label}: {currencyFormatter.format(point.value)}</title>
+                    </circle>
+                  ))}
+                  {visibleUnpaidPoints.map((point) => (
+                    <circle
+                      key={`unpaid-${point.x}-${point.y}`}
+                      cx={point.x}
+                      cy={point.y}
+                      r="3.5"
+                      fill="#3b82f6"
+                      stroke="var(--surface)"
+                      strokeWidth="2"
+                    >
+                      <title>{point.label}: {currencyFormatter.format(point.value)}</title>
+                    </circle>
+                  ))}
+
+                  {buckets.map((bucket, index) => {
+                    const shouldShowLabel = period !== "month" ||
+                      index % xLabelInterval === 0 ||
+                      index === buckets.length - 1;
+                    if (!shouldShowLabel) return null;
+                    const x = buckets.length === 1
+                      ? left + plotWidth / 2
+                      : left + (plotWidth * index) / (buckets.length - 1);
+                    return (
+                      <text
+                        key={bucket.key}
+                        x={x}
+                        y={chartHeight - 14}
+                        textAnchor="middle"
+                        className="fill-muted text-[10px]"
+                      >
+                        {bucket.label}
+                      </text>
+                    );
+                  })}
+                </svg>
+              </div>
+              {!hasData && (
+                <p className="px-2 pb-2 text-center text-xs text-muted">
+                  Não há parcelas pagas ou em aberto neste período.
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

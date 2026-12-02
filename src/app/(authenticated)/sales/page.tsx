@@ -60,6 +60,15 @@ function getInstallmentDateLabel(value: string) {
   return Number.isNaN(date.getTime()) ? "Data inválida" : date.toLocaleDateString("pt-BR");
 }
 
+function areAllInstallmentsPaid(installments: Installment[]) {
+  return installments.length > 0 && installments.every((installment) => installment.isPaid);
+}
+
+function areInstallmentsPartiallyPaid(installments: Installment[]) {
+  return installments.some((installment) => installment.isPaid) &&
+    installments.some((installment) => !installment.isPaid);
+}
+
 export default function SalesPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(10);
@@ -89,6 +98,17 @@ export default function SalesPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [referencesLoading, setReferencesLoading] = useState(true);
   const [referencesError, setReferencesError] = useState<string | null>(null);
+
+  function updateSalePaymentStatus(saleId: string, installments: Installment[]) {
+    const isPartiallyPaid = areInstallmentsPartiallyPaid(installments);
+    const isPaid = areAllInstallmentsPaid(installments);
+    setResult((current) => current ? {
+      ...current,
+      items: current.items.map((sale) => sale.id === saleId
+        ? { ...sale, isPartiallyPaid, isPaid }
+        : sale),
+    } : current);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -209,6 +229,7 @@ export default function SalesPage() {
       if (requestId === detailsRequestId.current) {
         setViewingItems(items);
         setViewingInstallments(installments);
+        updateSalePaymentStatus(sale.id, installments);
       }
     } catch (loadError: unknown) {
       if (requestId === detailsRequestId.current) {
@@ -241,9 +262,13 @@ export default function SalesPage() {
         ? await installmentsService.markAsPaid(installment.id)
         : await installmentsService.markAsUnpaid(installment.id);
       if (requestId === detailsRequestId.current) {
-        setViewingInstallments((current) =>
-          current?.map((item) => item.id === updatedInstallment.id ? updatedInstallment : item) ?? null,
-        );
+        const updatedInstallments = viewingInstallments?.map((item) =>
+          item.id === updatedInstallment.id ? updatedInstallment : item,
+        ) ?? null;
+        setViewingInstallments(updatedInstallments);
+        if (updatedInstallments) {
+          updateSalePaymentStatus(updatedInstallment.saleId, updatedInstallments);
+        }
       }
     } catch (actionError: unknown) {
       if (requestId === detailsRequestId.current) {
@@ -319,7 +344,8 @@ export default function SalesPage() {
             <thead className="border-b border-border bg-surface-muted">
               <tr>
                 <th scope="col" className="px-4 py-3">Data</th>
-                <th scope="col" className="px-4 py-3">Faturamento</th>
+                <th scope="col" className="px-4 py-3">NF</th>
+                <th scope="col" className="px-4 py-3">Status</th>
                 <th scope="col" className="px-4 py-3">Cliente</th>
                 <th scope="col" className="px-4 py-3">Empresa</th>
                 <th scope="col" className="px-4 py-3">Vendedor</th>
@@ -356,12 +382,31 @@ export default function SalesPage() {
                   className="cursor-pointer border-b border-border last:border-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   <td className="whitespace-nowrap px-4 py-3">{getSaleDateLabel(sale.saleDate)}</td>
-                  <td className="px-4 py-3">
-                    {sale.invoice
-                      ? `NF ${sale.invoice.invoiceNumber}`
-                      : sale.typeSale === "FREE_SAMPLE"
-                        ? "Não aplicável"
-                        : "Não faturada"}
+                  <td className="whitespace-nowrap px-4 py-3">
+                    {sale.invoice?.invoiceNumber ?? "—"}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3">
+                    {sale.invoice ? (
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
+                          sale.isPaid
+                            ? "bg-emerald-500/10 text-emerald-500"
+                            : sale.isPartiallyPaid
+                              ? "bg-amber-500/10 text-amber-500"
+                              : "bg-blue-500/10 text-blue-500"
+                        }`}
+                      >
+                        {sale.isPaid
+                          ? "Pago"
+                          : sale.isPartiallyPaid
+                            ? "Parcialmente paga"
+                            : "Faturado"}
+                      </span>
+                    ) : (
+                      <span className="text-muted">
+                        {sale.typeSale === "FREE_SAMPLE" ? "Não aplicável" : "Não faturada"}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3">{customerNames.get(sale.customerId) ?? "Cliente não disponível"}</td>
                   <td className="px-4 py-3">{companyNames.get(sale.companyId) ?? "Empresa não disponível"}</td>
@@ -633,7 +678,7 @@ export default function SalesPage() {
                                 disabled={installmentActionId !== null}
                                 className="rounded-xl border border-border px-3 py-2 text-xs hover:bg-surface-muted disabled:opacity-50"
                               >
-                                {installmentActionId === installment.id ? "Salvando..." : "Paga"}
+                                {installmentActionId === installment.id ? "Salvando..." : "Pagar"}
                               </button>
                             )}
                           </li>
