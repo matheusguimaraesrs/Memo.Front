@@ -15,7 +15,7 @@ import { salesService } from "@/src/services/sales";
 import { sellersService } from "@/src/services/sellers";
 import type { Company } from "@/src/types/company";
 import type { Customer } from "@/src/types/customer";
-import type { Installment, InstallmentPlanInput } from "@/src/types/installment";
+import type { Installment } from "@/src/types/installment";
 import type { PagedResponse } from "@/src/types/pagination";
 import type { Product } from "@/src/types/product";
 import type { Sale, SaleInput, SalePagedResponse } from "@/src/types/sale";
@@ -30,7 +30,7 @@ const currencyFormatter = new Intl.NumberFormat("pt-BR", {
   currency: "BRL",
 });
 
-type SaleForEditing = Sale & { items: SaleItem[] };
+type SaleForEditing = Sale & { items: SaleItem[]; installments: Installment[] };
 
 async function loadAllItems<T>(
   getAll: (page: number, pageSize: number) => Promise<PagedResponse<T>>,
@@ -158,19 +158,9 @@ export default function SalesPage() {
   }, []);
 
   async function handleCreateSale(data: SaleInput) {
-    const saleId = await salesService.create(data);
-    setPage(1);
-    setRefreshKey((key) => key + 1);
-    return saleId;
-  }
-
-  async function handleCreateInstallmentPlan(saleId: string, data: InstallmentPlanInput) {
-    await installmentsService.createPlan(saleId, data);
-    setRefreshKey((key) => key + 1);
-  }
-
-  function finishCreateSale() {
+    await salesService.create(data);
     setCreateModalOpen(false);
+    setPage(1);
     setRefreshKey((key) => key + 1);
   }
 
@@ -186,12 +176,17 @@ export default function SalesPage() {
     setLoadingSaleId(sale.id);
     setEditLoadError(null);
     try {
-      const items = await saleItemsService.getBySaleId(sale.id);
-      if (requestId === editRequestId.current) setEditingSale({ ...sale, items });
+      const [items, installments] = await Promise.all([
+        saleItemsService.getBySaleId(sale.id),
+        installmentsService.getBySaleId(sale.id),
+      ]);
+      if (requestId === editRequestId.current) {
+        setEditingSale({ ...sale, items, installments });
+      }
     } catch (loadError: unknown) {
       if (requestId === editRequestId.current) {
         setEditLoadError(
-          loadError instanceof Error ? loadError.message : "Não foi possível carregar os itens da venda.",
+          loadError instanceof Error ? loadError.message : "Não foi possível carregar os dados da venda.",
         );
       }
     } finally {
@@ -452,8 +447,6 @@ export default function SalesPage() {
             referencesLoading={referencesLoading}
             referencesError={referencesError}
             onSubmit={handleCreateSale}
-            onCreateInstallmentPlan={handleCreateInstallmentPlan}
-            onComplete={finishCreateSale}
             onCancel={() => setCreateModalOpen(false)}
           />
         )}

@@ -21,6 +21,9 @@ export interface SaleInput {
   saleDate: string;
   typeSale: SaleType;
   items: SaleItemInput[];
+  isInstallmentPayment?: boolean;
+  installmentCount?: number;
+  firstDueDate?: string;
 }
 
 export type SalePagedResponse = PagedResponse<Sale>;
