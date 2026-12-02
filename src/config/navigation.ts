@@ -2,6 +2,7 @@ export const navigationItems = [
   { href: "/home", label: "Início", icon: "dashboard" },
   { href: "/customers", label: "Clientes", icon: "users" },
   { href: "/products", label: "Produtos", icon: "package" },
+  { href: "/sales", label: "Vendas", icon: "sales" },
   { href: "/companies", label: "Empresas", icon: "building" },
   { href: "/sellers", label: "Vendedores", icon: "seller" },
 ] as const;

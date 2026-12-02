@@ -1,0 +1,337 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import CreateButton from "@/src/components/ui/CreateButton";
+import DeleteButton from "@/src/components/ui/DeleteButton";
+import Modal from "@/src/components/ui/Modal";
+import UpdateButton from "@/src/components/ui/UpdateButton";
+import { companiesService } from "@/src/services/companies";
+import { customersService } from "@/src/services/customers";
+import { salesService } from "@/src/services/sales";
+import { sellersService } from "@/src/services/sellers";
+import type { Company } from "@/src/types/company";
+import type { Customer } from "@/src/types/customer";
+import type { PagedResponse } from "@/src/types/pagination";
+import type { Sale, SaleInput, SalePagedResponse } from "@/src/types/sale";
+import type { Seller } from "@/src/types/seller";
+import SaleForm from "./SaleForm";
+
+const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
+const LOOKUP_PAGE_SIZE = 100;
+const currencyFormatter = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
+
+async function loadAllItems<T>(
+  getAll: (page: number, pageSize: number) => Promise<PagedResponse<T>>,
+): Promise<T[]> {
+  const firstPage = await getAll(1, LOOKUP_PAGE_SIZE);
+  if (firstPage.totalPages <= 1) return firstPage.items;
+
+  const remainingPages = await Promise.all(
+    Array.from({ length: firstPage.totalPages - 1 }, (_, index) =>
+      getAll(index + 2, LOOKUP_PAGE_SIZE),
+    ),
+  );
+  return [...firstPage.items, ...remainingPages.flatMap(({ items }) => items)];
+}
+
+function getSaleTypeLabel(type: Sale["typeSale"]) {
+  return type === "FREE_SAMPLE" ? "Amostra grátis" : "Venda";
+}
+
+function getSaleDateLabel(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Data inválida" : date.toLocaleString("pt-BR");
+}
+
+export default function SalesPage() {
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(10);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [editingSale, setEditingSale] = useState<Sale | null>(null);
+  const [deletingSale, setDeletingSale] = useState<Sale | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [result, setResult] = useState<SalePagedResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [sellers, setSellers] = useState<Seller[]>([]);
+  const [referencesLoading, setReferencesLoading] = useState(true);
+  const [referencesError, setReferencesError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadSales() {
+      setLoading(true);
+      setError(null);
+      try {
+        const response = await salesService.getAll(page, pageSize);
+        if (!cancelled) setResult(response);
+      } catch (loadError: unknown) {
+        if (!cancelled) {
+          setError(loadError instanceof Error ? loadError.message : "Não foi possível carregar vendas.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    void loadSales();
+    return () => { cancelled = true; };
+  }, [page, pageSize, refreshKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadReferences() {
+      setReferencesLoading(true);
+      setReferencesError(null);
+      try {
+        const [customerItems, companyItems, sellerItems] = await Promise.all([
+          loadAllItems((currentPage, currentPageSize) =>
+            customersService.getAll(currentPage, currentPageSize),
+          ),
+          loadAllItems((currentPage, currentPageSize) =>
+            companiesService.getAll(currentPage, currentPageSize),
+          ),
+          loadAllItems((currentPage, currentPageSize) =>
+            sellersService.getAll(currentPage, currentPageSize),
+          ),
+        ]);
+        if (!cancelled) {
+          setCustomers(customerItems);
+          setCompanies(companyItems);
+          setSellers(sellerItems);
+        }
+      } catch (loadError: unknown) {
+        if (!cancelled) {
+          setReferencesError(
+            loadError instanceof Error
+              ? loadError.message
+              : "Não foi possível carregar os cadastros relacionados.",
+          );
+        }
+      } finally {
+        if (!cancelled) setReferencesLoading(false);
+      }
+    }
+
+    void loadReferences();
+    return () => { cancelled = true; };
+  }, []);
+
+  async function handleCreateSale(data: SaleInput) {
+    await salesService.create(data);
+    setCreateModalOpen(false);
+    setPage(1);
+    setRefreshKey((key) => key + 1);
+  }
+
+  async function handleUpdateSale(data: SaleInput) {
+    if (!editingSale) return;
+    await salesService.update(editingSale.id, data);
+    setEditingSale(null);
+    setRefreshKey((key) => key + 1);
+  }
+
+  async function handleDeleteSale() {
+    if (!deletingSale) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await salesService.delete(deletingSale.id);
+      setDeletingSale(null);
+      if (result?.items.length === 1 && page > 1) {
+        setPage((currentPage) => currentPage - 1);
+      } else {
+        setRefreshKey((key) => key + 1);
+      }
+    } catch (deleteError: unknown) {
+      setDeleteError(
+        deleteError instanceof Error ? deleteError.message : "Não foi possível excluir a venda.",
+      );
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  function openDeleteConfirmation(sale: Sale) {
+    setDeleteError(null);
+    setDeletingSale(sale);
+  }
+
+  const customerNames = new Map(customers.map(({ id, name }) => [id, name]));
+  const companyNames = new Map(companies.map(({ id, name }) => [id, name]));
+  const sellerNames = new Map(sellers.map(({ id, name }) => [id, name]));
+
+  return (
+    <section aria-label="Vendas" className="mx-auto w-full max-w-7xl">
+      <div className="mb-6 flex items-center justify-between gap-4">
+        <CreateButton onClick={() => setCreateModalOpen(true)}>Nova venda</CreateButton>
+      </div>
+
+      {loading && <p role="status">Carregando vendas...</p>}
+      {error && <p role="alert" className="text-red-600">Erro ao carregar vendas: {error}</p>}
+      {!loading && !error && result?.items.length === 0 && <p>Nenhuma venda cadastrada.</p>}
+
+      {!loading && !error && result && result.items.length > 0 && (
+        <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-border bg-surface-muted">
+              <tr>
+                <th scope="col" className="px-4 py-3">Data</th>
+                <th scope="col" className="px-4 py-3">Cliente</th>
+                <th scope="col" className="px-4 py-3">Empresa</th>
+                <th scope="col" className="px-4 py-3">Vendedor</th>
+                <th scope="col" className="px-4 py-3">Tipo</th>
+                <th scope="col" className="px-4 py-3 text-right">Valor</th>
+                <th scope="col" className="px-4 py-3 text-right">Comissão</th>
+                <th scope="col" className="px-4 py-3 text-right">Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.items.map((sale) => (
+                <tr key={sale.id} className="border-b border-border last:border-0">
+                  <td className="whitespace-nowrap px-4 py-3">{getSaleDateLabel(sale.saleDate)}</td>
+                  <td className="px-4 py-3">{customerNames.get(sale.customerId) ?? "Cliente não disponível"}</td>
+                  <td className="px-4 py-3">{companyNames.get(sale.companyId) ?? "Empresa não disponível"}</td>
+                  <td className="px-4 py-3">{sellerNames.get(sale.sellerId) ?? "Vendedor não disponível"}</td>
+                  <td className="px-4 py-3">{getSaleTypeLabel(sale.typeSale)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right">{currencyFormatter.format(sale.amount)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right">{currencyFormatter.format(sale.commission)}</td>
+                  <td className="px-4 py-2">
+                    <div className="flex justify-end gap-1">
+                      <UpdateButton
+                        label={`Alterar venda de ${customerNames.get(sale.customerId) ?? "cliente"}`}
+                        onClick={() => setEditingSale(sale)}
+                      />
+                      <DeleteButton
+                        label={`Excluir venda de ${customerNames.get(sale.customerId) ?? "cliente"}`}
+                        onClick={() => openDeleteConfirmation(sale)}
+                      />
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+        {!loading && !error && result && (
+          <nav aria-label="Paginação de vendas" className="flex items-center justify-start gap-3 text-sm text-muted">
+            <button
+              type="button"
+              aria-label="Página anterior"
+              disabled={page <= 1}
+              onClick={() => setPage((currentPage) => currentPage - 1)}
+              className="rounded-xl border border-border px-4 py-2 text-muted disabled:opacity-50"
+            >
+              {"<"}
+            </button>
+            <span className="text-muted">Página {result.page} de {Math.max(result.totalPages, 1)}</span>
+            <button
+              type="button"
+              aria-label="Próxima página"
+              disabled={page >= Math.max(result.totalPages, 1)}
+              onClick={() => setPage((currentPage) => currentPage + 1)}
+              className="rounded-xl border border-border px-4 py-2 text-muted disabled:opacity-50"
+            >
+              {">"}
+            </button>
+          </nav>
+        )}
+
+        <div className="ml-auto flex items-center justify-end gap-2">
+          <label htmlFor="sale-page-size" className="text-sm text-muted">Itens por página</label>
+          <select
+            id="sale-page-size"
+            value={pageSize}
+            onChange={(event) => {
+              setPageSize(Number(event.target.value));
+              setPage(1);
+            }}
+            className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground"
+          >
+            {PAGE_SIZE_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+          </select>
+        </div>
+      </div>
+
+      <Modal open={createModalOpen} title="Nova venda" onClose={() => setCreateModalOpen(false)}>
+        {createModalOpen && (
+          <SaleForm
+            key="create"
+            customers={customers}
+            companies={companies}
+            sellers={sellers}
+            referencesLoading={referencesLoading}
+            referencesError={referencesError}
+            onSubmit={handleCreateSale}
+            onCancel={() => setCreateModalOpen(false)}
+          />
+        )}
+      </Modal>
+      <Modal open={editingSale !== null} title="Alterar venda" onClose={() => setEditingSale(null)}>
+        {editingSale && (
+          <SaleForm
+            key={editingSale.id}
+            sale={editingSale}
+            customers={customers}
+            companies={companies}
+            sellers={sellers}
+            referencesLoading={referencesLoading}
+            referencesError={referencesError}
+            onSubmit={handleUpdateSale}
+            onCancel={() => setEditingSale(null)}
+          />
+        )}
+      </Modal>
+      <Modal
+        open={deletingSale !== null}
+        title="Excluir venda"
+        onClose={() => { if (!deleting) setDeletingSale(null); }}
+      >
+        {deletingSale && (
+          <div className="space-y-5">
+            <p>
+              Deseja realmente apagar a venda de{" "}
+              <strong>{customerNames.get(deletingSale.customerId) ?? "cliente"}</strong>
+              {" "}de {getSaleDateLabel(deletingSale.saleDate)}?
+            </p>
+            {deleteError && (
+              <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+                Não foi possível excluir a venda: {deleteError}
+              </p>
+            )}
+            <div className="flex justify-end gap-3 border-t border-border pt-4">
+              <button
+                type="button"
+                onClick={() => setDeletingSale(null)}
+                disabled={deleting}
+                className="rounded-xl border border-border px-4 py-2 text-sm hover:bg-surface-muted disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDeleteSale()}
+                disabled={deleting}
+                className="rounded-xl bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                {deleting ? "Excluindo..." : "Excluir"}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </section>
+  );
+}
