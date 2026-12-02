@@ -10,5 +10,6 @@ export interface Installment {
 
 export interface InstallmentPlanInput {
   installmentCount: number;
-  firstDueDate: string;
+  firstInstallmentDueDate: string | null;
+  installmentIntervalDays: number;
 }

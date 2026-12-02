@@ -43,22 +43,14 @@ function toLocalDateTime(date: Date) {
   return localDate.toISOString().slice(0, 16);
 }
 
-function getOneMonthAfterDate(date: Date) {
-  const firstDayOfNextMonth = new Date(date.getFullYear(), date.getMonth() + 1, 1);
-  const lastDayOfNextMonth = new Date(
-    firstDayOfNextMonth.getFullYear(),
-    firstDayOfNextMonth.getMonth() + 1,
-    0,
-  ).getDate();
-  const dueDate = new Date(
-    firstDayOfNextMonth.getFullYear(),
-    firstDayOfNextMonth.getMonth(),
-    Math.min(date.getDate(), lastDayOfNextMonth),
-  );
-  const year = dueDate.getFullYear();
-  const month = String(dueDate.getMonth() + 1).padStart(2, "0");
-  const day = String(dueDate.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+function toLocalDate(date: Date) {
+  return toLocalDateTime(date).slice(0, 10);
+}
+
+function getTomorrowLocalDate() {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  return toLocalDate(tomorrow);
 }
 
 function getIndexedFieldErrors(
@@ -89,25 +81,41 @@ export default function SaleForm({
   const dateFieldId = useId();
   const typeFieldId = useId();
   const installmentCountFieldId = useId();
-  const firstDueDateFieldId = useId();
+  const firstInstallmentDateFieldId = useId();
+  const installmentIntervalFieldId = useId();
+  const invoiceNumberFieldId = useId();
+  const billingDateFieldId = useId();
   const newProductFieldId = useId();
   const newQuantityFieldId = useId();
   const nextItemKey = useRef(0);
-  const [step, setStep] = useState<"sale" | "items" | "installments">("sale");
-  const firstInstallment = sale?.installments
+  const [step, setStep] = useState<"sale" | "items" | "installments" | "invoice">("sale");
+  const firstExistingInstallment = sale?.installments
     .slice()
     .sort((left, right) => left.installmentNumber - right.installmentNumber)[0];
+  const todayLocalDate = toLocalDate(new Date());
+  const minimumCashDueDate = getTomorrowLocalDate();
+  const initialCashDueDate = firstExistingInstallment?.dueDate.slice(0, 10) ??
+    sale?.cashDueDate?.slice(0, 10) ??
+    toLocalDate(sale ? new Date(sale.saleDate) : new Date());
+  const initialFirstInstallmentDueDate = firstExistingInstallment?.dueDate.slice(0, 10) ??
+    sale?.firstInstallmentDueDate?.slice(0, 10) ??
+    toLocalDate(sale ? new Date(sale.saleDate) : new Date());
   const [installmentPaymentSelected, setInstallmentPaymentSelected] = useState(
-    () => Boolean(sale?.installments.length),
+    () => (sale?.installmentCount ?? 1) > 1,
   );
   const [installmentCount, setInstallmentCount] = useState(
-    () => String(sale?.installments.length || 1),
+    () => String(sale && sale.installmentCount > 1 ? sale.installmentCount : 2),
   );
-  const [firstDueDate, setFirstDueDate] = useState(
-    () => firstInstallment?.dueDate.slice(0, 10) ?? "",
+  const [firstInstallmentDueDate, setFirstInstallmentDueDate] = useState(
+    () => initialFirstInstallmentDueDate > todayLocalDate
+      ? initialFirstInstallmentDueDate
+      : minimumCashDueDate,
   );
-  const [firstDueDateDefaultForSaleDate, setFirstDueDateDefaultForSaleDate] = useState(
-    () => sale ? toLocalDateTime(new Date(sale.saleDate)).slice(0, 10) : "",
+  const [installmentIntervalDays, setInstallmentIntervalDays] = useState(
+    () => String(sale?.installmentIntervalDays || 30),
+  );
+  const [cashDueDate, setCashDueDate] = useState(
+    () => initialCashDueDate > todayLocalDate ? initialCashDueDate : minimumCashDueDate,
   );
   const [customerId, setCustomerId] = useState(sale?.customerId ?? "");
   const [companyId, setCompanyId] = useState(sale?.companyId ?? "");
@@ -116,6 +124,10 @@ export default function SaleForm({
     toLocalDateTime(sale ? new Date(sale.saleDate) : new Date()),
   );
   const [typeSale, setTypeSale] = useState<SaleType>(sale?.typeSale ?? "SALE");
+  const [invoiceNumber, setInvoiceNumber] = useState(sale?.invoice?.invoiceNumber ?? "");
+  const [billingDate, setBillingDate] = useState(
+    sale?.invoice?.billingDate.slice(0, 10) ?? toLocalDate(new Date()),
+  );
   const [selectedProductId, setSelectedProductId] = useState("");
   const [selectedQuantity, setSelectedQuantity] = useState("1");
   const [items, setItems] = useState<SaleItemDraft[]>(
@@ -134,6 +146,8 @@ export default function SaleForm({
   const sellerErrors = getFieldValidationErrors(fieldErrors, "SellerId");
   const dateErrors = getFieldValidationErrors(fieldErrors, "SaleDate");
   const typeErrors = getFieldValidationErrors(fieldErrors, "TypeSale");
+  const invoiceNumberErrors = getFieldValidationErrors(fieldErrors, "InvoiceNumber");
+  const billingDateErrors = getFieldValidationErrors(fieldErrors, "BillingDate");
   const itemCollectionErrors = getFieldValidationErrors(fieldErrors, "Items");
   const currentCustomerAvailable = customers.some(({ id }) => id === sale?.customerId);
   const currentCompanyAvailable = companies.some(({ id }) => id === sale?.companyId);
@@ -265,14 +279,51 @@ export default function SaleForm({
       return;
     }
 
-    const saleDateKey = saleDate.slice(0, 10);
-    if (saleDateKey !== firstDueDateDefaultForSaleDate) {
-      if (!sale?.installments.length) {
-        setFirstDueDate(getOneMonthAfterDate(parsedSaleDate));
-      }
-      setFirstDueDateDefaultForSaleDate(saleDateKey);
-    }
     setStep("installments");
+  }
+
+  function getPaymentValidationError() {
+    if (typeSale !== "SALE") return null;
+
+    if (installmentPaymentSelected) {
+      const parsedInstallmentCount = Number(installmentCount);
+      if (
+        !Number.isInteger(parsedInstallmentCount) ||
+        parsedInstallmentCount < 2 ||
+        parsedInstallmentCount > 12
+      ) {
+        return "A quantidade de parcelas deve estar entre 2 e 12.";
+      }
+      if (
+        !firstInstallmentDueDate ||
+        Number.isNaN(new Date(`${firstInstallmentDueDate}T00:00:00`).getTime()) ||
+        firstInstallmentDueDate <= toLocalDate(new Date())
+      ) {
+        return "A data da primeira parcela deve ser futura.";
+      }
+      if (!Number.isInteger(Number(installmentIntervalDays)) || Number(installmentIntervalDays) < 1) {
+        return "O intervalo entre parcelas deve ser de pelo menos um dia.";
+      }
+    } else if (
+      !cashDueDate ||
+      Number.isNaN(new Date(`${cashDueDate}T00:00:00`).getTime()) ||
+      cashDueDate <= toLocalDate(new Date())
+    ) {
+      return "A data do pagamento à vista deve ser futura.";
+    }
+
+    return null;
+  }
+
+  function goToInvoice() {
+    setError(null);
+    setFieldErrors({});
+    const paymentError = getPaymentValidationError();
+    if (paymentError) {
+      setError(paymentError);
+      return;
+    }
+    setStep("invoice");
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -285,24 +336,32 @@ export default function SaleForm({
       goToInstallments();
       return;
     }
+    if (step === "installments") {
+      goToInvoice();
+      return;
+    }
 
     setError(null);
     setFieldErrors({});
 
     const parsedInstallmentCount = Number(installmentCount);
-    if (step === "installments" && installmentPaymentSelected && typeSale === "SALE") {
-      if (
-        !Number.isInteger(parsedInstallmentCount) ||
-        parsedInstallmentCount < 1 ||
-        parsedInstallmentCount > 12
-      ) {
-        setError("A quantidade de parcelas deve estar entre 1 e 12.");
-        return;
-      }
-      if (!firstDueDate) {
-        setError("Informe o vencimento da primeira parcela.");
-        return;
-      }
+    const parsedInstallmentIntervalDays = Number(installmentIntervalDays);
+    const paymentError = getPaymentValidationError();
+    if (paymentError) {
+      setError(paymentError);
+      setStep("installments");
+      return;
+    }
+    if (
+      typeSale === "SALE" &&
+      (!invoiceNumber.trim() ||
+        invoiceNumber.trim().length > 100 ||
+        !billingDate ||
+        Number.isNaN(new Date(`${billingDate}T00:00:00`).getTime()) ||
+        billingDate > toLocalDate(new Date()))
+    ) {
+      setError("Informe o número da nota fiscal e uma data de faturamento válida, não futura.");
+      return;
     }
 
     if (!customerId || !companyId || !sellerId) {
@@ -344,31 +403,61 @@ export default function SaleForm({
         saleDate: parsedSaleDate.toISOString(),
         typeSale,
         isInstallmentPayment: installmentPaymentSelected && typeSale === "SALE",
+        installmentCount: typeSale === "SALE" && installmentPaymentSelected
+          ? parsedInstallmentCount
+          : 1,
+        firstInstallmentDueDate: typeSale === "SALE" && installmentPaymentSelected
+          ? firstInstallmentDueDate
+          : undefined,
+        installmentIntervalDays: typeSale === "SALE" && installmentPaymentSelected
+          ? parsedInstallmentIntervalDays
+          : 0,
+        cashDueDate: typeSale === "SALE" && !installmentPaymentSelected
+          ? cashDueDate
+          : undefined,
+        invoiceNumber: typeSale === "SALE" ? invoiceNumber.trim() : undefined,
+        billingDate: typeSale === "SALE" ? billingDate : undefined,
         items: items.map((item) => ({
           productId: item.productId,
           quantity: getQuantity(item.quantity),
         })),
       };
-      if (saleInput.isInstallmentPayment) {
-        saleInput.installmentCount = parsedInstallmentCount;
-        saleInput.firstDueDate = firstDueDate;
-      }
       await onSubmit(saleInput);
     } catch (submitError: unknown) {
       if (submitError instanceof ApiError) {
         const validationErrors = submitError.validationErrors;
-        const fields = ["CustomerId", "CompanyId", "SellerId", "SaleDate", "TypeSale"];
+        const saleFields = ["CustomerId", "CompanyId", "SellerId", "SaleDate", "TypeSale"];
+        const paymentFields = [
+          "CashDueDate",
+          "FirstInstallmentDueDate",
+          "InstallmentCount",
+          "InstallmentIntervalDays",
+          "IsInstallmentPayment",
+        ];
+        const invoiceFields = ["InvoiceNumber", "BillingDate"];
         const hasItemErrors = Object.keys(validationErrors)
           .some((key) => /^items(?:\[\d+\])?/i.test(key));
+        const hasSaleErrors = saleFields.some((field) =>
+          getFieldValidationErrors(validationErrors, field).length > 0,
+        );
+        const hasPaymentErrors = paymentFields.some((field) =>
+          getFieldValidationErrors(validationErrors, field).length > 0,
+        );
+        const hasInvoiceErrors = invoiceFields.some((field) =>
+          getFieldValidationErrors(validationErrors, field).length > 0,
+        );
         if (
-          hasItemErrors ||
-          fields.some((field) => getFieldValidationErrors(validationErrors, field).length > 0)
+          hasItemErrors || hasSaleErrors || hasPaymentErrors || hasInvoiceErrors
         ) {
           setFieldErrors(validationErrors);
-          if (fields.some((field) =>
-            getFieldValidationErrors(validationErrors, field).length > 0,
-          )) {
+          if (hasSaleErrors) {
             setStep("sale");
+          } else if (hasItemErrors) {
+            setStep("items");
+          } else if (hasPaymentErrors) {
+            setStep("installments");
+          } else {
+            setStep("invoice");
           }
         } else {
           setError(submitError.message);
@@ -394,7 +483,7 @@ export default function SaleForm({
         </p>
       )}
 
-      <ol aria-label="Etapas da venda" className="flex items-center gap-3 text-sm">
+      <ol aria-label="Etapas da venda" className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
         <li aria-current={step === "sale" ? "step" : undefined} className={step === "sale" ? "font-semibold text-primary" : "text-muted"}>
           1. Dados da venda
         </li>
@@ -405,6 +494,10 @@ export default function SaleForm({
         <li aria-hidden="true" className="text-muted">/</li>
         <li aria-current={step === "installments" ? "step" : undefined} className={step === "installments" ? "font-semibold text-primary" : "text-muted"}>
           3. Pagamento
+        </li>
+        <li aria-hidden="true" className="text-muted">/</li>
+        <li aria-current={step === "invoice" ? "step" : undefined} className={step === "invoice" ? "font-semibold text-primary" : "text-muted"}>
+          4. Faturamento
         </li>
       </ol>
 
@@ -529,7 +622,7 @@ export default function SaleForm({
             if (nextType === "FREE_SAMPLE") setInstallmentPaymentSelected(false);
             clearFieldError("TypeSale");
           }}
-          disabled={saving || hasPaidInstallments}
+          disabled={saving || hasPaidInstallments || Boolean(sale?.invoice)}
           className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary"
         >
           <option value="SALE">Venda</option>
@@ -707,7 +800,7 @@ export default function SaleForm({
 
           {typeSale === "FREE_SAMPLE" ? (
             <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-muted">
-              Amostras grátis não podem ser parceladas. {sale ? "Clique em Salvar alterações" : "Clique em Criar venda"} para finalizar.
+              Amostras grátis não podem ser parceladas. Clique em Próximo para continuar.
             </p>
           ) : (
             <>
@@ -745,9 +838,9 @@ export default function SaleForm({
                 </button>
               </div>
 
-              <div className={`grid gap-4 sm:grid-cols-2 ${installmentPaymentSelected ? "" : "opacity-50"}`}>
+              <div className="grid gap-4 sm:grid-cols-3">
                 <div className="space-y-2">
-                  <label htmlFor={installmentCountFieldId} className="block text-sm font-medium">
+                  <label htmlFor={installmentCountFieldId} className="block text-sm font-medium sm:min-h-10">
                     Quantidade de parcelas
                   </label>
                   <input
@@ -756,29 +849,122 @@ export default function SaleForm({
                     min="1"
                     max="12"
                     step="1"
-                    value={installmentCount}
+                    value={installmentPaymentSelected ? installmentCount : "1"}
                     onChange={(event) => setInstallmentCount(event.target.value)}
                     disabled={saving || !installmentPaymentSelected || hasPaidInstallments}
                     className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-50"
                   />
                 </div>
                 <div className="space-y-2">
-                  <label htmlFor={firstDueDateFieldId} className="block text-sm font-medium">
-                    Vencimento da primeira parcela
+                  <label htmlFor={firstInstallmentDateFieldId} className="block text-sm font-medium sm:min-h-10">
+                    {installmentPaymentSelected
+                      ? "Data da primeira parcela"
+                      : "Data do pagamento"}
+                  </label>
+                  {installmentPaymentSelected ? (
+                    <input
+                      id={firstInstallmentDateFieldId}
+                      type="date"
+                      required
+                      min={minimumCashDueDate}
+                      value={firstInstallmentDueDate}
+                      onChange={(event) => setFirstInstallmentDueDate(event.target.value)}
+                      disabled={saving || hasPaidInstallments}
+                      className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+                    />
+                  ) : (
+                    <input
+                      id={firstInstallmentDateFieldId}
+                      type="date"
+                      required
+                      min={minimumCashDueDate}
+                      value={cashDueDate}
+                      onChange={(event) => setCashDueDate(event.target.value)}
+                      disabled={saving || hasPaidInstallments}
+                      className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+                    />
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <label htmlFor={installmentIntervalFieldId} className="block text-sm font-medium sm:min-h-10">
+                    Intervalo entre parcelas (dias)
                   </label>
                   <input
-                    id={firstDueDateFieldId}
-                    type="date"
-                    required
-                    value={firstDueDate}
-                    onChange={(event) => setFirstDueDate(event.target.value)}
+                    id={installmentIntervalFieldId}
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={installmentIntervalDays}
+                    onChange={(event) => setInstallmentIntervalDays(event.target.value)}
                     disabled={saving || !installmentPaymentSelected || hasPaidInstallments}
                     className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-50"
                   />
                 </div>
-                <p className="text-xs text-muted sm:col-span-2">
-                  O primeiro vencimento inicia um mês após a data da venda, mas pode ser alterado. As parcelas serão mensais e a diferença de centavos ficará na última.
+                <p className="text-xs text-muted sm:col-span-3">
+                  {installmentPaymentSelected
+                    ? "A primeira parcela vence na data selecionada, independentemente do faturamento. As demais seguem o intervalo informado; a diferença de centavos fica na última."
+                    : "A parcela à vista vence na data futura selecionada, independentemente da data de faturamento."}
                 </p>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
+      {step === "invoice" && (
+        <section aria-label="Faturamento da venda" className="space-y-4">
+          {typeSale === "FREE_SAMPLE" ? (
+            <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-muted">
+              Amostra grátis não gera faturamento nem parcelas. Clique em {sale ? "Salvar alterações" : "Criar venda"} para finalizar.
+            </p>
+          ) : (
+            <>
+              {sale?.invoice && (
+                <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-muted">
+                  Esta nota fiscal já foi registrada. O número e a data não podem ser alterados.
+                </p>
+              )}
+              <div className="space-y-2">
+                <label htmlFor={invoiceNumberFieldId} className="block text-sm font-medium">
+                  Número da nota fiscal
+                </label>
+                <input
+                  id={invoiceNumberFieldId}
+                  type="text"
+                  required
+                  maxLength={100}
+                  value={invoiceNumber}
+                  aria-invalid={invoiceNumberErrors.length > 0}
+                  aria-describedby={invoiceNumberErrors.length > 0 ? `${invoiceNumberFieldId}-errors` : undefined}
+                  onChange={(event) => {
+                    setInvoiceNumber(event.target.value);
+                    clearFieldError("InvoiceNumber");
+                  }}
+                  disabled={saving || Boolean(sale?.invoice)}
+                  className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary disabled:opacity-50"
+                />
+                <FieldError id={`${invoiceNumberFieldId}-errors`} messages={invoiceNumberErrors} />
+              </div>
+              <div className="space-y-2">
+                <label htmlFor={billingDateFieldId} className="block text-sm font-medium">
+                  Data de faturamento
+                </label>
+                <input
+                  id={billingDateFieldId}
+                  type="date"
+                  required
+                  max={toLocalDate(new Date())}
+                  value={billingDate}
+                  aria-invalid={billingDateErrors.length > 0}
+                  aria-describedby={billingDateErrors.length > 0 ? `${billingDateFieldId}-errors` : undefined}
+                  onChange={(event) => {
+                    setBillingDate(event.target.value);
+                    clearFieldError("BillingDate");
+                  }}
+                  disabled={saving || Boolean(sale?.invoice)}
+                  className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary disabled:opacity-50"
+                />
+                <FieldError id={`${billingDateFieldId}-errors`} messages={billingDateErrors} />
               </div>
             </>
           )}
@@ -801,7 +987,13 @@ export default function SaleForm({
               event.preventDefault();
               event.stopPropagation();
               setError(null);
-              setStep(step === "installments" ? "items" : "sale");
+              setStep(
+                step === "invoice"
+                  ? "installments"
+                  : step === "installments"
+                    ? "items"
+                    : "sale",
+              );
             }}
             disabled={saving}
             className="rounded-xl border border-border px-4 py-2 text-sm hover:bg-surface-muted disabled:opacity-50"
@@ -831,6 +1023,19 @@ export default function SaleForm({
               goToInstallments();
             }}
             disabled={saving || referencesLoading || Boolean(referencesError)}
+            className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
+          >
+            Próximo
+          </button>
+        ) : step === "installments" ? (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              goToInvoice();
+            }}
+            disabled={saving}
             className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
           >
             Próximo

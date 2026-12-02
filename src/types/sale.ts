@@ -3,6 +3,13 @@ import type { SaleItemInput } from "./saleItem";
 
 export type SaleType = "SALE" | "FREE_SAMPLE";
 
+export interface Invoice {
+  id: string;
+  saleId: string;
+  invoiceNumber: string;
+  billingDate: string;
+}
+
 export interface Sale {
   id: string;
   customerId: string;
@@ -12,6 +19,11 @@ export interface Sale {
   typeSale: SaleType;
   amount: number;
   commission: number;
+  installmentCount: number;
+  firstInstallmentDueDate: string | null;
+  installmentIntervalDays: number;
+  cashDueDate: string | null;
+  invoice: Invoice | null;
 }
 
 export interface SaleInput {
@@ -23,7 +35,11 @@ export interface SaleInput {
   items: SaleItemInput[];
   isInstallmentPayment?: boolean;
   installmentCount?: number;
-  firstDueDate?: string;
+  firstInstallmentDueDate?: string;
+  installmentIntervalDays?: number;
+  cashDueDate?: string;
+  invoiceNumber?: string;
+  billingDate?: string;
 }
 
 export type SalePagedResponse = PagedResponse<Sale>;

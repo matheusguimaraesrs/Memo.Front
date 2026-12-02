@@ -296,6 +296,11 @@ export default function SalesPage() {
   const companyNames = new Map(companies.map(({ id, name }) => [id, name]));
   const sellerNames = new Map(sellers.map(({ id, name }) => [id, name]));
   const productNames = new Map(products.map(({ id, name }) => [id, name]));
+  const viewingCashDueDate =
+    viewingInstallments?.find(({ installmentNumber }) => installmentNumber === 1)?.dueDate ??
+    viewingSale?.cashDueDate ??
+    viewingSale?.invoice?.billingDate ??
+    null;
 
   return (
     <section aria-label="Vendas" className="mx-auto w-full max-w-7xl">
@@ -314,6 +319,7 @@ export default function SalesPage() {
             <thead className="border-b border-border bg-surface-muted">
               <tr>
                 <th scope="col" className="px-4 py-3">Data</th>
+                <th scope="col" className="px-4 py-3">Faturamento</th>
                 <th scope="col" className="px-4 py-3">Cliente</th>
                 <th scope="col" className="px-4 py-3">Empresa</th>
                 <th scope="col" className="px-4 py-3">Vendedor</th>
@@ -350,6 +356,13 @@ export default function SalesPage() {
                   className="cursor-pointer border-b border-border last:border-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   <td className="whitespace-nowrap px-4 py-3">{getSaleDateLabel(sale.saleDate)}</td>
+                  <td className="px-4 py-3">
+                    {sale.invoice
+                      ? `NF ${sale.invoice.invoiceNumber}`
+                      : sale.typeSale === "FREE_SAMPLE"
+                        ? "Não aplicável"
+                        : "Não faturada"}
+                  </td>
                   <td className="px-4 py-3">{customerNames.get(sale.customerId) ?? "Cliente não disponível"}</td>
                   <td className="px-4 py-3">{companyNames.get(sale.companyId) ?? "Empresa não disponível"}</td>
                   <td className="px-4 py-3">{sellerNames.get(sale.sellerId) ?? "Vendedor não disponível"}</td>
@@ -484,6 +497,54 @@ export default function SalesPage() {
               </div>
             </dl>
 
+            <section className="space-y-3 border-t border-border pt-4">
+              <h3 className="font-semibold">Faturamento</h3>
+              {viewingSale.invoice ? (
+                <dl className="grid gap-3 rounded-xl bg-surface-muted p-4 text-sm sm:grid-cols-2">
+                  <div>
+                    <dt className="text-muted">Nota fiscal</dt>
+                    <dd>{viewingSale.invoice.invoiceNumber}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted">Data de faturamento</dt>
+                    <dd>{getInstallmentDateLabel(viewingSale.invoice.billingDate)}</dd>
+                  </div>
+                </dl>
+              ) : viewingSale.typeSale === "FREE_SAMPLE" ? (
+                <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-muted">
+                  Amostra grátis não gera faturamento nem parcelas.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-muted">
+                    Faturamento ainda não registrado. Abra a alteração da venda para informar a nota fiscal.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const saleToEdit = viewingSale;
+                      closeSaleDetails();
+                      void openEditSale(saleToEdit);
+                    }}
+                    className="rounded-xl border border-primary px-4 py-2 text-sm font-medium text-primary hover:bg-primary/5"
+                  >
+                    Alterar venda
+                  </button>
+                </div>
+              )}
+              {viewingSale.typeSale === "SALE" && (
+                <p className="text-xs text-muted">
+                  {viewingSale.installmentCount === 1
+                    ? viewingCashDueDate
+                      ? `Pagamento à vista, com vencimento em ${getInstallmentDateLabel(viewingCashDueDate)}.`
+                      : "Pagamento à vista; defina a data de vencimento ao editar a venda."
+                    : `${viewingSale.installmentCount} parcelas; primeira em ${viewingSale.firstInstallmentDueDate
+                      ? getInstallmentDateLabel(viewingSale.firstInstallmentDueDate)
+                      : "data não definida"} e intervalo de ${viewingSale.installmentIntervalDays} dias.`}
+                </p>
+              )}
+            </section>
+
             {!detailsLoading && !detailsError && viewingItems?.length === 0 && (
               <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-muted">
                 Esta venda não possui itens registrados.
@@ -529,7 +590,9 @@ export default function SalesPage() {
                 )}
                 {viewingInstallments.length === 0 ? (
                   <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-muted">
-                    essa venda não possui parcelas
+                    {viewingSale.invoice
+                      ? "essa venda não possui parcelas"
+                      : "As parcelas serão geradas após o faturamento."}
                   </p>
                 ) : (
                   <>
