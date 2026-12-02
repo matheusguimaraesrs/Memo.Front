@@ -76,7 +76,6 @@ export default function SalesPage() {
   const [detailsError, setDetailsError] = useState<string | null>(null);
   const [installmentActionError, setInstallmentActionError] = useState<string | null>(null);
   const [installmentActionId, setInstallmentActionId] = useState<string | null>(null);
-  const [confirmPlanRemoval, setConfirmPlanRemoval] = useState(false);
   const detailsRequestId = useRef(0);
   const [deletingSale, setDeletingSale] = useState<Sale | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -201,7 +200,6 @@ export default function SalesPage() {
     setViewingInstallments(null);
     setDetailsError(null);
     setInstallmentActionError(null);
-    setConfirmPlanRemoval(false);
     setDetailsLoading(true);
     try {
       const [items, installments] = await Promise.all([
@@ -232,7 +230,6 @@ export default function SalesPage() {
     setDetailsError(null);
     setInstallmentActionError(null);
     setInstallmentActionId(null);
-    setConfirmPlanRemoval(false);
   }
 
   async function setInstallmentPaid(installment: Installment, isPaid: boolean) {
@@ -256,29 +253,6 @@ export default function SalesPage() {
             : isPaid
               ? "Não foi possível registrar o pagamento."
               : "Não foi possível desmarcar o pagamento.",
-        );
-      }
-    } finally {
-      if (requestId === detailsRequestId.current) setInstallmentActionId(null);
-    }
-  }
-
-  async function removeInstallmentPlan() {
-    if (!viewingSale) return;
-    const requestId = detailsRequestId.current;
-    const saleId = viewingSale.id;
-    setInstallmentActionId("remove-plan");
-    setInstallmentActionError(null);
-    try {
-      await installmentsService.deletePlan(saleId);
-      if (requestId === detailsRequestId.current) {
-        setViewingInstallments([]);
-        setConfirmPlanRemoval(false);
-      }
-    } catch (actionError: unknown) {
-      if (requestId === detailsRequestId.current) {
-        setInstallmentActionError(
-          actionError instanceof Error ? actionError.message : "Não foi possível remover o plano.",
         );
       }
     } finally {
@@ -602,40 +576,6 @@ export default function SalesPage() {
                           </li>
                         ))}
                     </ul>
-                    {viewingInstallments.every((installment) => !installment.isPaid) && (
-                      <div className="flex flex-wrap items-center gap-3">
-                        {confirmPlanRemoval ? (
-                          <>
-                            <span className="text-sm text-muted">Remover todas as parcelas?</span>
-                            <button
-                              type="button"
-                              onClick={() => void removeInstallmentPlan()}
-                              disabled={installmentActionId !== null}
-                              className="rounded-xl border border-red-300 px-3 py-2 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50"
-                            >
-                              {installmentActionId === "remove-plan" ? "Removendo..." : "Confirmar remoção"}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmPlanRemoval(false)}
-                              disabled={installmentActionId !== null}
-                              className="rounded-xl border border-border px-3 py-2 text-xs hover:bg-surface-muted disabled:opacity-50"
-                            >
-                              Manter plano
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmPlanRemoval(true)}
-                            disabled={installmentActionId !== null}
-                            className="rounded-xl border border-border px-3 py-2 text-xs text-red-700 hover:bg-surface-muted disabled:opacity-50"
-                          >
-                            Remover plano
-                          </button>
-                        )}
-                      </div>
-                    )}
                   </>
                 )}
               </section>

@@ -13,10 +13,6 @@ export const installmentsService = {
     );
   },
 
-  deletePlan(saleId: string) {
-    return api.delete(`/installments/sale/${encodeURIComponent(saleId)}`);
-  },
-
   markAsPaid(installmentId: string) {
     return api.patch<Installment>(
       `/installments/${encodeURIComponent(installmentId)}/paid`,
