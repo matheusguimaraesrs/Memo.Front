@@ -1,18 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import CreateButton from "@/src/components/ui/CreateButton";
 import DeleteButton from "@/src/components/ui/DeleteButton";
 import Modal from "@/src/components/ui/Modal";
 import UpdateButton from "@/src/components/ui/UpdateButton";
 import { companiesService } from "@/src/services/companies";
 import { customersService } from "@/src/services/customers";
+import { productsService } from "@/src/services/products";
+import { saleItemsService } from "@/src/services/saleItems";
 import { salesService } from "@/src/services/sales";
 import { sellersService } from "@/src/services/sellers";
 import type { Company } from "@/src/types/company";
 import type { Customer } from "@/src/types/customer";
 import type { PagedResponse } from "@/src/types/pagination";
+import type { Product } from "@/src/types/product";
 import type { Sale, SaleInput, SalePagedResponse } from "@/src/types/sale";
+import type { SaleItem } from "@/src/types/saleItem";
 import type { Seller } from "@/src/types/seller";
 import SaleForm from "./SaleForm";
 
@@ -22,6 +26,8 @@ const currencyFormatter = new Intl.NumberFormat("pt-BR", {
   style: "currency",
   currency: "BRL",
 });
+
+type SaleForEditing = Sale & { items: SaleItem[] };
 
 async function loadAllItems<T>(
   getAll: (page: number, pageSize: number) => Promise<PagedResponse<T>>,
@@ -51,7 +57,10 @@ export default function SalesPage() {
   const [pageSize, setPageSize] = useState<number>(10);
   const [refreshKey, setRefreshKey] = useState(0);
   const [createModalOpen, setCreateModalOpen] = useState(false);
-  const [editingSale, setEditingSale] = useState<Sale | null>(null);
+  const [editingSale, setEditingSale] = useState<SaleForEditing | null>(null);
+  const [loadingSaleId, setLoadingSaleId] = useState<string | null>(null);
+  const [editLoadError, setEditLoadError] = useState<string | null>(null);
+  const editRequestId = useRef(0);
   const [deletingSale, setDeletingSale] = useState<Sale | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -61,6 +70,7 @@ export default function SalesPage() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [sellers, setSellers] = useState<Seller[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [referencesLoading, setReferencesLoading] = useState(true);
   const [referencesError, setReferencesError] = useState<string | null>(null);
 
@@ -93,7 +103,7 @@ export default function SalesPage() {
       setReferencesLoading(true);
       setReferencesError(null);
       try {
-        const [customerItems, companyItems, sellerItems] = await Promise.all([
+        const [customerItems, companyItems, sellerItems, productItems] = await Promise.all([
           loadAllItems((currentPage, currentPageSize) =>
             customersService.getAll(currentPage, currentPageSize),
           ),
@@ -103,11 +113,15 @@ export default function SalesPage() {
           loadAllItems((currentPage, currentPageSize) =>
             sellersService.getAll(currentPage, currentPageSize),
           ),
+          loadAllItems((currentPage, currentPageSize) =>
+            productsService.getAll(currentPage, currentPageSize),
+          ),
         ]);
         if (!cancelled) {
           setCustomers(customerItems);
           setCompanies(companyItems);
           setSellers(sellerItems);
+          setProducts(productItems);
         }
       } catch (loadError: unknown) {
         if (!cancelled) {
@@ -138,6 +152,30 @@ export default function SalesPage() {
     await salesService.update(editingSale.id, data);
     setEditingSale(null);
     setRefreshKey((key) => key + 1);
+  }
+
+  async function openEditSale(sale: Sale) {
+    const requestId = ++editRequestId.current;
+    setLoadingSaleId(sale.id);
+    setEditLoadError(null);
+    try {
+      const items = await saleItemsService.getBySaleId(sale.id);
+      if (requestId === editRequestId.current) setEditingSale({ ...sale, items });
+    } catch (loadError: unknown) {
+      if (requestId === editRequestId.current) {
+        setEditLoadError(
+          loadError instanceof Error ? loadError.message : "Não foi possível carregar os itens da venda.",
+        );
+      }
+    } finally {
+      if (requestId === editRequestId.current) setLoadingSaleId(null);
+    }
+  }
+
+  function closeEditSale() {
+    editRequestId.current += 1;
+    setLoadingSaleId(null);
+    setEditingSale(null);
   }
 
   async function handleDeleteSale() {
@@ -178,6 +216,8 @@ export default function SalesPage() {
 
       {loading && <p role="status">Carregando vendas...</p>}
       {error && <p role="alert" className="text-red-600">Erro ao carregar vendas: {error}</p>}
+      {loadingSaleId && <p role="status">Carregando itens da venda...</p>}
+      {editLoadError && <p role="alert" className="text-red-600">{editLoadError}</p>}
       {!loading && !error && result?.items.length === 0 && <p>Nenhuma venda cadastrada.</p>}
 
       {!loading && !error && result && result.items.length > 0 && (
@@ -209,7 +249,8 @@ export default function SalesPage() {
                     <div className="flex justify-end gap-1">
                       <UpdateButton
                         label={`Alterar venda de ${customerNames.get(sale.customerId) ?? "cliente"}`}
-                        onClick={() => setEditingSale(sale)}
+                        onClick={() => void openEditSale(sale)}
+                        disabled={loadingSaleId !== null}
                       />
                       <DeleteButton
                         label={`Excluir venda de ${customerNames.get(sale.customerId) ?? "cliente"}`}
@@ -272,6 +313,7 @@ export default function SalesPage() {
             customers={customers}
             companies={companies}
             sellers={sellers}
+            products={products}
             referencesLoading={referencesLoading}
             referencesError={referencesError}
             onSubmit={handleCreateSale}
@@ -279,7 +321,7 @@ export default function SalesPage() {
           />
         )}
       </Modal>
-      <Modal open={editingSale !== null} title="Alterar venda" onClose={() => setEditingSale(null)}>
+      <Modal open={editingSale !== null} title="Alterar venda" onClose={closeEditSale}>
         {editingSale && (
           <SaleForm
             key={editingSale.id}
@@ -287,10 +329,11 @@ export default function SalesPage() {
             customers={customers}
             companies={companies}
             sellers={sellers}
+            products={products}
             referencesLoading={referencesLoading}
             referencesError={referencesError}
             onSubmit={handleUpdateSale}
-            onCancel={() => setEditingSale(null)}
+            onCancel={closeEditSale}
           />
         )}
       </Modal>

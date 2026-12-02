@@ -1,4 +1,5 @@
 import type { PagedResponse } from "./pagination";
+import type { SaleItemInput } from "./saleItem";
 
 export type SaleType = "SALE" | "FREE_SAMPLE";
 
@@ -19,7 +20,7 @@ export interface SaleInput {
   sellerId: string;
   saleDate: string;
   typeSale: SaleType;
-  amount: number;
+  items: SaleItemInput[];
 }
 
 export type SalePagedResponse = PagedResponse<Sale>;
