@@ -8,12 +8,14 @@ import Modal from "@/src/components/ui/Modal";
 import UpdateButton from "@/src/components/ui/UpdateButton";
 import { companiesService } from "@/src/services/companies";
 import { customersService } from "@/src/services/customers";
+import { installmentsService } from "@/src/services/installments";
 import { productsService } from "@/src/services/products";
 import { saleItemsService } from "@/src/services/saleItems";
 import { salesService } from "@/src/services/sales";
 import { sellersService } from "@/src/services/sellers";
 import type { Company } from "@/src/types/company";
 import type { Customer } from "@/src/types/customer";
+import type { Installment, InstallmentPlanInput } from "@/src/types/installment";
 import type { PagedResponse } from "@/src/types/pagination";
 import type { Product } from "@/src/types/product";
 import type { Sale, SaleInput, SalePagedResponse } from "@/src/types/sale";
@@ -53,6 +55,11 @@ function getSaleDateLabel(value: string) {
   return Number.isNaN(date.getTime()) ? "Data inválida" : date.toLocaleString("pt-BR");
 }
 
+function getInstallmentDateLabel(value: string) {
+  const date = new Date(`${value}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? "Data inválida" : date.toLocaleDateString("pt-BR");
+}
+
 export default function SalesPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(10);
@@ -64,8 +71,12 @@ export default function SalesPage() {
   const editRequestId = useRef(0);
   const [viewingSale, setViewingSale] = useState<Sale | null>(null);
   const [viewingItems, setViewingItems] = useState<SaleItem[] | null>(null);
+  const [viewingInstallments, setViewingInstallments] = useState<Installment[] | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState<string | null>(null);
+  const [installmentActionError, setInstallmentActionError] = useState<string | null>(null);
+  const [installmentActionId, setInstallmentActionId] = useState<string | null>(null);
+  const [confirmPlanRemoval, setConfirmPlanRemoval] = useState(false);
   const detailsRequestId = useRef(0);
   const [deletingSale, setDeletingSale] = useState<Sale | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -147,9 +158,19 @@ export default function SalesPage() {
   }, []);
 
   async function handleCreateSale(data: SaleInput) {
-    await salesService.create(data);
-    setCreateModalOpen(false);
+    const saleId = await salesService.create(data);
     setPage(1);
+    setRefreshKey((key) => key + 1);
+    return saleId;
+  }
+
+  async function handleCreateInstallmentPlan(saleId: string, data: InstallmentPlanInput) {
+    await installmentsService.createPlan(saleId, data);
+    setRefreshKey((key) => key + 1);
+  }
+
+  function finishCreateSale() {
+    setCreateModalOpen(false);
     setRefreshKey((key) => key + 1);
   }
 
@@ -182,11 +203,20 @@ export default function SalesPage() {
     const requestId = ++detailsRequestId.current;
     setViewingSale(sale);
     setViewingItems(null);
+    setViewingInstallments(null);
     setDetailsError(null);
+    setInstallmentActionError(null);
+    setConfirmPlanRemoval(false);
     setDetailsLoading(true);
     try {
-      const items = await saleItemsService.getBySaleId(sale.id);
-      if (requestId === detailsRequestId.current) setViewingItems(items);
+      const [items, installments] = await Promise.all([
+        saleItemsService.getBySaleId(sale.id),
+        installmentsService.getBySaleId(sale.id),
+      ]);
+      if (requestId === detailsRequestId.current) {
+        setViewingItems(items);
+        setViewingInstallments(installments);
+      }
     } catch (loadError: unknown) {
       if (requestId === detailsRequestId.current) {
         setDetailsError(
@@ -202,8 +232,57 @@ export default function SalesPage() {
     detailsRequestId.current += 1;
     setViewingSale(null);
     setViewingItems(null);
+    setViewingInstallments(null);
     setDetailsLoading(false);
     setDetailsError(null);
+    setInstallmentActionError(null);
+    setInstallmentActionId(null);
+    setConfirmPlanRemoval(false);
+  }
+
+  async function markInstallmentAsPaid(installment: Installment) {
+    const requestId = detailsRequestId.current;
+    setInstallmentActionId(installment.id);
+    setInstallmentActionError(null);
+    try {
+      const updatedInstallment = await installmentsService.markAsPaid(installment.id);
+      if (requestId === detailsRequestId.current) {
+        setViewingInstallments((current) =>
+          current?.map((item) => item.id === updatedInstallment.id ? updatedInstallment : item) ?? null,
+        );
+      }
+    } catch (actionError: unknown) {
+      if (requestId === detailsRequestId.current) {
+        setInstallmentActionError(
+          actionError instanceof Error ? actionError.message : "Não foi possível registrar o pagamento.",
+        );
+      }
+    } finally {
+      if (requestId === detailsRequestId.current) setInstallmentActionId(null);
+    }
+  }
+
+  async function removeInstallmentPlan() {
+    if (!viewingSale) return;
+    const requestId = detailsRequestId.current;
+    const saleId = viewingSale.id;
+    setInstallmentActionId("remove-plan");
+    setInstallmentActionError(null);
+    try {
+      await installmentsService.deletePlan(saleId);
+      if (requestId === detailsRequestId.current) {
+        setViewingInstallments([]);
+        setConfirmPlanRemoval(false);
+      }
+    } catch (actionError: unknown) {
+      if (requestId === detailsRequestId.current) {
+        setInstallmentActionError(
+          actionError instanceof Error ? actionError.message : "Não foi possível remover o plano.",
+        );
+      }
+    } finally {
+      if (requestId === detailsRequestId.current) setInstallmentActionId(null);
+    }
   }
 
   function closeEditSale() {
@@ -373,6 +452,8 @@ export default function SalesPage() {
             referencesLoading={referencesLoading}
             referencesError={referencesError}
             onSubmit={handleCreateSale}
+            onCreateInstallmentPlan={handleCreateInstallmentPlan}
+            onComplete={finishCreateSale}
             onCancel={() => setCreateModalOpen(false)}
           />
         )}
@@ -400,10 +481,10 @@ export default function SalesPage() {
       >
         {viewingSale && (
           <div className="space-y-5">
-            {detailsLoading && <p role="status">Carregando itens da venda...</p>}
+            {detailsLoading && <p role="status">Carregando detalhes da venda...</p>}
             {detailsError && (
               <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
-                Não foi possível carregar os itens da venda: {detailsError}
+                Não foi possível carregar os detalhes da venda: {detailsError}
               </p>
             )}
 
@@ -463,6 +544,93 @@ export default function SalesPage() {
                   );
                 })}
               </div>
+            )}
+
+            {!detailsLoading && !detailsError && viewingInstallments && (
+              <section className="space-y-3 border-t border-border pt-4">
+                <h3 className="font-semibold">Parcelas</h3>
+                {installmentActionError && (
+                  <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+                    {installmentActionError}
+                  </p>
+                )}
+                {viewingInstallments.length === 0 ? (
+                  <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-muted">
+                    Esta venda não possui um plano de parcelas.
+                  </p>
+                ) : (
+                  <>
+                    <ul className="max-h-64 space-y-2 overflow-y-auto pr-2">
+                      {[...viewingInstallments]
+                        .sort((left, right) => left.installmentNumber - right.installmentNumber)
+                        .map((installment) => (
+                          <li
+                            key={installment.id}
+                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3 text-sm"
+                          >
+                            <div>
+                              <p className="font-medium">
+                                Parcela {installment.installmentNumber}
+                                {" · "}
+                                {currencyFormatter.format(installment.installmentValue)}
+                              </p>
+                              <p className="text-xs text-muted">
+                                Vencimento: {getInstallmentDateLabel(installment.dueDate)}
+                                {installment.isPaid && installment.paidAt
+                                  ? ` · Paga em ${new Date(installment.paidAt).toLocaleDateString("pt-BR")}`
+                                  : " · Em aberto"}
+                              </p>
+                            </div>
+                            {!installment.isPaid && (
+                              <button
+                                type="button"
+                                onClick={() => void markInstallmentAsPaid(installment)}
+                                disabled={installmentActionId !== null}
+                                className="rounded-xl border border-border px-3 py-2 text-xs hover:bg-surface-muted disabled:opacity-50"
+                              >
+                                {installmentActionId === installment.id ? "Salvando..." : "Marcar paga"}
+                              </button>
+                            )}
+                          </li>
+                        ))}
+                    </ul>
+                    {viewingInstallments.every((installment) => !installment.isPaid) && (
+                      <div className="flex flex-wrap items-center gap-3">
+                        {confirmPlanRemoval ? (
+                          <>
+                            <span className="text-sm text-muted">Remover todas as parcelas?</span>
+                            <button
+                              type="button"
+                              onClick={() => void removeInstallmentPlan()}
+                              disabled={installmentActionId !== null}
+                              className="rounded-xl border border-red-300 px-3 py-2 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50"
+                            >
+                              {installmentActionId === "remove-plan" ? "Removendo..." : "Confirmar remoção"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmPlanRemoval(false)}
+                              disabled={installmentActionId !== null}
+                              className="rounded-xl border border-border px-3 py-2 text-xs hover:bg-surface-muted disabled:opacity-50"
+                            >
+                              Manter plano
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmPlanRemoval(true)}
+                            disabled={installmentActionId !== null}
+                            className="rounded-xl border border-border px-3 py-2 text-xs text-red-700 hover:bg-surface-muted disabled:opacity-50"
+                          >
+                            Remover plano
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </section>
             )}
 
             <div className="space-y-2 border-t border-border pt-4 text-sm">

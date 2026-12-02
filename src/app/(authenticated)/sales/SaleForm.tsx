@@ -7,6 +7,7 @@ import type { Product } from "@/src/types/product";
 import type { Sale, SaleInput, SaleType } from "@/src/types/sale";
 import type { SaleItem } from "@/src/types/saleItem";
 import type { Seller } from "@/src/types/seller";
+import type { InstallmentPlanInput } from "@/src/types/installment";
 import FieldError from "@/src/components/ui/FieldError";
 import {
   ApiError,
@@ -22,7 +23,9 @@ interface SaleFormProps {
   products: Product[];
   referencesLoading: boolean;
   referencesError: string | null;
-  onSubmit: (data: SaleInput) => Promise<void>;
+  onSubmit: (data: SaleInput) => Promise<string | void>;
+  onCreateInstallmentPlan?: (saleId: string, data: InstallmentPlanInput) => Promise<void>;
+  onComplete?: () => void;
   onCancel: () => void;
 }
 
@@ -40,6 +43,24 @@ const currencyFormatter = new Intl.NumberFormat("pt-BR", {
 function toLocalDateTime(date: Date) {
   const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
   return localDate.toISOString().slice(0, 16);
+}
+
+function getOneMonthAfterDate(date: Date) {
+  const firstDayOfNextMonth = new Date(date.getFullYear(), date.getMonth() + 1, 1);
+  const lastDayOfNextMonth = new Date(
+    firstDayOfNextMonth.getFullYear(),
+    firstDayOfNextMonth.getMonth() + 1,
+    0,
+  ).getDate();
+  const dueDate = new Date(
+    firstDayOfNextMonth.getFullYear(),
+    firstDayOfNextMonth.getMonth(),
+    Math.min(date.getDate(), lastDayOfNextMonth),
+  );
+  const year = dueDate.getFullYear();
+  const month = String(dueDate.getMonth() + 1).padStart(2, "0");
+  const day = String(dueDate.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 function getIndexedFieldErrors(
@@ -62,6 +83,8 @@ export default function SaleForm({
   referencesLoading,
   referencesError,
   onSubmit,
+  onCreateInstallmentPlan,
+  onComplete,
   onCancel,
 }: SaleFormProps) {
   const customerFieldId = useId();
@@ -69,10 +92,17 @@ export default function SaleForm({
   const sellerFieldId = useId();
   const dateFieldId = useId();
   const typeFieldId = useId();
+  const createInstallmentsFieldId = useId();
+  const installmentCountFieldId = useId();
+  const firstDueDateFieldId = useId();
   const newProductFieldId = useId();
   const newQuantityFieldId = useId();
   const nextItemKey = useRef(0);
-  const [step, setStep] = useState<"sale" | "items">("sale");
+  const [step, setStep] = useState<"sale" | "items" | "installments">("sale");
+  const [createdSaleId, setCreatedSaleId] = useState<string | null>(null);
+  const [createInstallments, setCreateInstallments] = useState(false);
+  const [installmentCount, setInstallmentCount] = useState("1");
+  const [firstDueDate, setFirstDueDate] = useState("");
   const [customerId, setCustomerId] = useState(sale?.customerId ?? "");
   const [companyId, setCompanyId] = useState(sale?.companyId ?? "");
   const [sellerId, setSellerId] = useState(sale?.sellerId ?? "");
@@ -210,6 +240,49 @@ export default function SaleForm({
     setError(null);
     setFieldErrors({});
 
+    if (step === "installments") {
+      if (!createInstallments) {
+        onComplete?.();
+        return;
+      }
+
+      const parsedInstallmentCount = Number(installmentCount);
+      if (
+        !Number.isInteger(parsedInstallmentCount) ||
+        parsedInstallmentCount < 1 ||
+        parsedInstallmentCount > 12
+      ) {
+        setError("A quantidade de parcelas deve estar entre 1 e 12.");
+        return;
+      }
+      if (!firstDueDate) {
+        setError("Informe o vencimento da primeira parcela.");
+        return;
+      }
+      if (!createdSaleId || !onCreateInstallmentPlan) {
+        setError("Não foi possível iniciar o plano de parcelas.");
+        return;
+      }
+
+      setSaving(true);
+      try {
+        await onCreateInstallmentPlan(createdSaleId, {
+          installmentCount: parsedInstallmentCount,
+          firstDueDate,
+        });
+        onComplete?.();
+      } catch (submitError: unknown) {
+        setError(
+          submitError instanceof Error
+            ? submitError.message
+            : "Não foi possível criar o plano de parcelas.",
+        );
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     if (!customerId || !companyId || !sellerId) {
       setError("Selecione o cliente, a empresa e o vendedor.");
       return;
@@ -242,7 +315,7 @@ export default function SaleForm({
 
     setSaving(true);
     try {
-      await onSubmit({
+      const savedSaleId = await onSubmit({
         customerId,
         companyId,
         sellerId,
@@ -253,6 +326,19 @@ export default function SaleForm({
           quantity: getQuantity(item.quantity),
         })),
       });
+      if (!sale) {
+        if (typeof savedSaleId !== "string" || !savedSaleId) {
+          throw new Error("A venda foi criada, mas não foi possível continuar o cadastro das parcelas.");
+        }
+        if (typeSale === "FREE_SAMPLE") {
+          onComplete?.();
+          return;
+        }
+
+        setCreatedSaleId(savedSaleId);
+        setFirstDueDate(getOneMonthAfterDate(parsedSaleDate));
+        setStep("installments");
+      }
     } catch (submitError: unknown) {
       if (submitError instanceof ApiError) {
         const validationErrors = submitError.validationErrors;
@@ -301,6 +387,12 @@ export default function SaleForm({
         <li aria-current={step === "items" ? "step" : undefined} className={step === "items" ? "font-semibold text-primary" : "text-muted"}>
           2. Itens
         </li>
+        {!sale && <>
+          <li aria-hidden="true" className="text-muted">/</li>
+          <li aria-current={step === "installments" ? "step" : undefined} className={step === "installments" ? "font-semibold text-primary" : "text-muted"}>
+            3. Parcelas
+          </li>
+        </>}
       </ol>
 
       {step === "sale" && <>
@@ -592,50 +684,125 @@ export default function SaleForm({
       </section>
       </>}
 
+      {step === "installments" && (
+        <section aria-label="Plano de parcelas" className="space-y-4">
+          <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-muted">
+            A venda de {currencyFormatter.format(amount)} já foi salva. Você pode criar um plano agora ou concluir sem parcelas.
+          </p>
+
+          <label htmlFor={createInstallmentsFieldId} className="flex items-center gap-3 text-sm font-medium">
+            <input
+              id={createInstallmentsFieldId}
+              type="checkbox"
+              checked={createInstallments}
+              onChange={(event) => setCreateInstallments(event.target.checked)}
+              disabled={saving}
+              className="size-4 accent-primary"
+            />
+            Criar um plano de parcelas para esta venda
+          </label>
+
+          {createInstallments && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <label htmlFor={installmentCountFieldId} className="block text-sm font-medium">
+                  Quantidade de parcelas
+                </label>
+                <input
+                  id={installmentCountFieldId}
+                  type="number"
+                  min="1"
+                  max="12"
+                  step="1"
+                  value={installmentCount}
+                  onChange={(event) => setInstallmentCount(event.target.value)}
+                  disabled={saving}
+                  className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary disabled:opacity-50"
+                />
+              </div>
+              <div className="space-y-2">
+                <label htmlFor={firstDueDateFieldId} className="block text-sm font-medium">
+                  Vencimento da primeira parcela
+                </label>
+                <input
+                  id={firstDueDateFieldId}
+                  type="date"
+                  required
+                  value={firstDueDate}
+                  onChange={(event) => setFirstDueDate(event.target.value)}
+                  disabled={saving}
+                  className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary disabled:opacity-50"
+                />
+              </div>
+              <p className="text-xs text-muted sm:col-span-2">
+                O primeiro vencimento inicia um mês após a data da venda, mas pode ser alterado. As parcelas serão mensais e a diferença de centavos ficará na última.
+              </p>
+            </div>
+          )}
+        </section>
+      )}
+
       <div className="flex justify-end gap-3 border-t border-border pt-4">
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={saving}
-          className="rounded-xl border border-border px-4 py-2 text-sm hover:bg-surface-muted disabled:opacity-50"
-        >
-          Cancelar
-        </button>
-        {step === "items" && (
-          <button
-            type="button"
-            onClick={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              setError(null);
-              setStep("sale");
-            }}
-            disabled={saving}
-            className="rounded-xl border border-border px-4 py-2 text-sm hover:bg-surface-muted disabled:opacity-50"
-          >
-            Voltar
-          </button>
-        )}
-        {step === "sale" ? (
-          <button
-            type="button"
-            onClick={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              goToItems();
-            }}
-            disabled={saving || referencesLoading || Boolean(referencesError)}
-            className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
-          >
-            Próximo
-          </button>
+        {step !== "installments" ? (
+          <>
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={saving}
+              className="rounded-xl border border-border px-4 py-2 text-sm hover:bg-surface-muted disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+            {step === "items" && (
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setError(null);
+                  setStep("sale");
+                }}
+                disabled={saving}
+                className="rounded-xl border border-border px-4 py-2 text-sm hover:bg-surface-muted disabled:opacity-50"
+              >
+                Voltar
+              </button>
+            )}
+            {step === "sale" ? (
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  goToItems();
+                }}
+                disabled={saving || referencesLoading || Boolean(referencesError)}
+                className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
+              >
+                Próximo
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={saving || referencesLoading || Boolean(referencesError)}
+                className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
+              >
+                {saving ? "Salvando..." : sale ? "Salvar alterações" : "Criar venda e continuar"}
+              </button>
+            )}
+          </>
         ) : (
           <button
-            type="submit"
-            disabled={saving || referencesLoading || Boolean(referencesError)}
+            type={createInstallments ? "submit" : "button"}
+            onClick={!createInstallments ? onComplete : undefined}
+            disabled={saving}
             className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
           >
-            {saving ? "Salvando..." : sale ? "Salvar alterações" : "Criar venda"}
+            {saving
+              ? "Salvando..."
+              : createInstallments
+                ? "Criar plano"
+                : "Concluir sem parcelas"}
           </button>
         )}
       </div>

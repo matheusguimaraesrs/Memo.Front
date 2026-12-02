@@ -108,6 +108,10 @@ export const api = {
         });
     },
 
+    patch<T>(path:string) : Promise<T> {
+        return request<T>(path, {method: "PATCH"});
+    },
+
     put<T>(path:string, body:unknown) : Promise<T> {
         return request<T>(path, {
             method: "PUT",
