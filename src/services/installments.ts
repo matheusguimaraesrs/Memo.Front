@@ -22,4 +22,10 @@ export const installmentsService = {
       `/installments/${encodeURIComponent(installmentId)}/paid`,
     );
   },
+
+  markAsUnpaid(installmentId: string) {
+    return api.patch<Installment>(
+      `/installments/${encodeURIComponent(installmentId)}/unpaid`,
+    );
+  },
 };

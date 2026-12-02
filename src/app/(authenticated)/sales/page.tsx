@@ -235,12 +235,14 @@ export default function SalesPage() {
     setConfirmPlanRemoval(false);
   }
 
-  async function markInstallmentAsPaid(installment: Installment) {
+  async function setInstallmentPaid(installment: Installment, isPaid: boolean) {
     const requestId = detailsRequestId.current;
     setInstallmentActionId(installment.id);
     setInstallmentActionError(null);
     try {
-      const updatedInstallment = await installmentsService.markAsPaid(installment.id);
+      const updatedInstallment = isPaid
+        ? await installmentsService.markAsPaid(installment.id)
+        : await installmentsService.markAsUnpaid(installment.id);
       if (requestId === detailsRequestId.current) {
         setViewingInstallments((current) =>
           current?.map((item) => item.id === updatedInstallment.id ? updatedInstallment : item) ?? null,
@@ -249,7 +251,11 @@ export default function SalesPage() {
     } catch (actionError: unknown) {
       if (requestId === detailsRequestId.current) {
         setInstallmentActionError(
-          actionError instanceof Error ? actionError.message : "Não foi possível registrar o pagamento.",
+          actionError instanceof Error
+            ? actionError.message
+            : isPaid
+              ? "Não foi possível registrar o pagamento."
+              : "Não foi possível desmarcar o pagamento.",
         );
       }
     } finally {
@@ -549,7 +555,7 @@ export default function SalesPage() {
                 )}
                 {viewingInstallments.length === 0 ? (
                   <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-muted">
-                    Esta venda não possui um plano de parcelas.
+                    essa venda não possui parcelas
                   </p>
                 ) : (
                   <>
@@ -574,14 +580,23 @@ export default function SalesPage() {
                                   : " · Em aberto"}
                               </p>
                             </div>
-                            {!installment.isPaid && (
+                            {installment.isPaid ? (
                               <button
                                 type="button"
-                                onClick={() => void markInstallmentAsPaid(installment)}
+                                onClick={() => void setInstallmentPaid(installment, false)}
+                                disabled={installmentActionId !== null}
+                                className="rounded-xl border border-red-300 px-3 py-2 text-xs text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950/40 disabled:opacity-50"
+                              >
+                                {installmentActionId === installment.id ? "Desmarcando..." : "Desmarcar"}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => void setInstallmentPaid(installment, true)}
                                 disabled={installmentActionId !== null}
                                 className="rounded-xl border border-border px-3 py-2 text-xs hover:bg-surface-muted disabled:opacity-50"
                               >
-                                {installmentActionId === installment.id ? "Salvando..." : "Marcar paga"}
+                                {installmentActionId === installment.id ? "Salvando..." : "Paga"}
                               </button>
                             )}
                           </li>
