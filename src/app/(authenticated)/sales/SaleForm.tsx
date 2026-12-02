@@ -37,8 +37,9 @@ const currencyFormatter = new Intl.NumberFormat("pt-BR", {
   currency: "BRL",
 });
 
-function getTodayLabel() {
-  return new Intl.DateTimeFormat("pt-BR", { dateStyle: "long" }).format(new Date());
+function toLocalDateTime(date: Date) {
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return localDate.toISOString().slice(0, 16);
 }
 
 function getIndexedFieldErrors(
@@ -68,12 +69,17 @@ export default function SaleForm({
   const sellerFieldId = useId();
   const dateFieldId = useId();
   const typeFieldId = useId();
+  const newProductFieldId = useId();
+  const newQuantityFieldId = useId();
   const nextItemKey = useRef(0);
   const [step, setStep] = useState<"sale" | "items">("sale");
   const [customerId, setCustomerId] = useState(sale?.customerId ?? "");
   const [companyId, setCompanyId] = useState(sale?.companyId ?? "");
   const [sellerId, setSellerId] = useState(sale?.sellerId ?? "");
+  const [saleDate, setSaleDate] = useState(() => toLocalDateTime(new Date()));
   const [typeSale, setTypeSale] = useState<SaleType>(sale?.typeSale ?? "SALE");
+  const [selectedProductId, setSelectedProductId] = useState("");
+  const [selectedQuantity, setSelectedQuantity] = useState("1");
   const [items, setItems] = useState<SaleItemDraft[]>(
     () => (sale?.items ?? []).map((item) => ({
       key: item.id,
@@ -94,9 +100,13 @@ export default function SaleForm({
   const currentCustomerAvailable = customers.some(({ id }) => id === sale?.customerId);
   const currentCompanyAvailable = companies.some(({ id }) => id === sale?.companyId);
   const currentSellerAvailable = sellers.some(({ id }) => id === sale?.sellerId);
-  const todayLabel = getTodayLabel();
+  const maximumDateTime = toLocalDateTime(new Date());
   const productById = new Map(products.map((product) => [product.id, product]));
   const selectedCompany = companies.find((company) => company.id === companyId);
+  const availableProducts = products.filter((product) =>
+    product.companyId === companyId &&
+    !items.some((item) => item.productId === product.id),
+  );
 
   function getUnitPrice(productId: string) {
     const historicalItem = sale?.items.find((item) => item.productId === productId);
@@ -131,14 +141,30 @@ export default function SaleForm({
   }
 
   function addItem() {
+    setError(null);
+    if (!selectedProductId) {
+      setError("Selecione um produto para adicioná-lo à venda.");
+      return;
+    }
+    if (getQuantity(selectedQuantity) === 0) {
+      setError("Informe uma quantidade inteira maior que zero.");
+      return;
+    }
+
     setItems((current) => [
       ...current,
-      { key: `new-${nextItemKey.current++}`, productId: "", quantity: "1" },
+      {
+        key: `new-${nextItemKey.current++}`,
+        productId: selectedProductId,
+        quantity: selectedQuantity,
+      },
     ]);
+    setSelectedProductId("");
+    setSelectedQuantity("1");
     clearItemErrors();
   }
 
-  function updateItem(index: number, patch: Partial<Pick<SaleItemDraft, "productId" | "quantity">>) {
+  function updateItem(index: number, patch: Partial<Pick<SaleItemDraft, "quantity">>) {
     setItems((current) =>
       current.map((item, currentIndex) =>
         currentIndex === index ? { ...item, ...patch } : item,
@@ -161,16 +187,43 @@ export default function SaleForm({
       return;
     }
 
+    const parsedSaleDate = new Date(saleDate);
+    if (!saleDate || Number.isNaN(parsedSaleDate.getTime())) {
+      setError("Informe uma data e hora válidas para a venda.");
+      return;
+    }
+    if (parsedSaleDate.getTime() > Date.now()) {
+      setError("A data da venda não pode ser futura.");
+      return;
+    }
+
     setStep("items");
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (step === "sale") {
+      goToItems();
+      return;
+    }
+
     setError(null);
     setFieldErrors({});
 
     if (!customerId || !companyId || !sellerId) {
       setError("Selecione o cliente, a empresa e o vendedor.");
+      return;
+    }
+
+    const parsedSaleDate = new Date(saleDate);
+    if (!saleDate || Number.isNaN(parsedSaleDate.getTime())) {
+      setError("Informe uma data e hora válidas para a venda.");
+      setStep("sale");
+      return;
+    }
+    if (parsedSaleDate.getTime() > Date.now()) {
+      setError("A data da venda não pode ser futura.");
+      setStep("sale");
       return;
     }
 
@@ -193,7 +246,7 @@ export default function SaleForm({
         customerId,
         companyId,
         sellerId,
-        saleDate: new Date().toISOString(),
+        saleDate: parsedSaleDate.toISOString(),
         typeSale,
         items: items.map((item) => ({
           productId: item.productId,
@@ -288,7 +341,11 @@ export default function SaleForm({
           onChange={(event) => {
             const nextCompanyId = event.target.value;
             setCompanyId(nextCompanyId);
-            if (nextCompanyId !== companyId) setItems([]);
+            if (nextCompanyId !== companyId) {
+              setItems([]);
+              setSelectedProductId("");
+              setSelectedQuantity("1");
+            }
             clearFieldError("CompanyId");
             clearItemErrors();
           }}
@@ -336,12 +393,19 @@ export default function SaleForm({
         <label htmlFor={dateFieldId} className="block text-sm font-medium">Data da venda</label>
         <input
           id={dateFieldId}
-          type="text"
-          value={todayLabel}
-          readOnly
+          type="datetime-local"
+          lang="pt-BR"
+          required
+          max={maximumDateTime}
+          value={saleDate}
           aria-invalid={dateErrors.length > 0}
           aria-describedby={dateErrors.length > 0 ? `${dateFieldId}-errors` : undefined}
-          className="w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-foreground"
+          onChange={(event) => {
+            setSaleDate(event.target.value);
+            clearFieldError("SaleDate");
+          }}
+          disabled={saving}
+          className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary disabled:opacity-50"
         />
         <FieldError id={`${dateFieldId}-errors`} messages={dateErrors} />
       </div>
@@ -370,25 +434,10 @@ export default function SaleForm({
 
       {step === "items" && <>
       <section aria-label="Itens da venda" className="space-y-3 border-t border-border pt-5">
-        <div className="flex items-center justify-between gap-3">
-          <h3 className="text-base font-semibold">Itens da venda</h3>
-          <button
-            type="button"
-            onClick={addItem}
-            disabled={saving || !companyId || referencesLoading || Boolean(referencesError)}
-            className="rounded-xl border border-border px-3 py-2 text-sm hover:bg-surface-muted disabled:opacity-50"
-          >
-            Adicionar produto
-          </button>
-        </div>
+        <h3 className="text-base font-semibold">Itens da venda</h3>
 
         {itemCollectionErrors.length > 0 && (
           <FieldError id="sale-items-errors" messages={itemCollectionErrors} />
-        )}
-        {sale && sale.items.length === 0 && (
-          <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-muted">
-            Esta venda antiga não possui itens registrados. Adicione os produtos para salvá-la.
-          </p>
         )}
         {!companyId && (
           <p className="text-sm text-muted">Selecione uma empresa antes de adicionar produtos.</p>
@@ -397,106 +446,129 @@ export default function SaleForm({
           <p className="text-sm text-muted">Não há produtos cadastrados para esta empresa.</p>
         )}
 
-        <div className="space-y-3">
-          {items.map((item, index) => {
-            const selectedProduct = productById.get(item.productId);
-            const productOptions = products.filter((product) =>
-              product.companyId === companyId &&
-              (
-                product.id === item.productId ||
-                !items.some((other, otherIndex) =>
-                  otherIndex !== index && other.productId === product.id,
-                )
-              ),
-            );
-            const productErrors = getIndexedFieldErrors(fieldErrors, index, "ProductId");
-            const quantityErrors = getIndexedFieldErrors(fieldErrors, index, "Quantity");
-            const quantity = getQuantity(item.quantity);
-            const unitPrice = getUnitPrice(item.productId);
-            const subtotal = getItemSubtotal(item);
+        {companyId && products.some((product) => product.companyId === companyId) && availableProducts.length === 0 && (
+          <p className="text-sm text-muted">Todos os produtos desta empresa já foram adicionados.</p>
+        )}
 
-            return (
-              <div
-                key={item.key}
-                className="grid grid-cols-1 gap-3 rounded-xl border border-border p-3 sm:grid-cols-2"
-              >
-                <div className="space-y-1 sm:col-span-2">
-                  <label htmlFor={`sale-product-${item.key}`} className="block text-xs font-medium text-muted">
-                    Produto
-                  </label>
-                  <select
-                    id={`sale-product-${item.key}`}
-                    required
-                    value={item.productId}
-                    aria-invalid={productErrors.length > 0}
-                    aria-describedby={productErrors.length > 0 ? `sale-product-${item.key}-errors` : undefined}
-                    onChange={(event) => updateItem(index, { productId: event.target.value })}
-                    disabled={saving || referencesLoading || Boolean(referencesError)}
-                    className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground outline-none focus:border-primary disabled:opacity-50"
-                  >
-                    <option value="">
-                      {referencesLoading ? "Carregando produtos..." : "Selecione um produto"}
-                    </option>
-                    {item.productId && !selectedProduct && (
-                      <option value={item.productId}>Produto atual (indisponível)</option>
-                    )}
-                    {productOptions.map((product) => (
-                      <option key={product.id} value={product.id}>{product.name}</option>
-                    ))}
-                  </select>
-                  <FieldError id={`sale-product-${item.key}-errors`} messages={productErrors} />
-                </div>
+        <div className="grid gap-3 rounded-xl border border-border p-3 sm:grid-cols-[minmax(0,1fr)_120px_auto] sm:items-end">
+          <div className="space-y-1">
+            <label htmlFor={newProductFieldId} className="block text-xs font-medium text-muted">
+              Produto
+            </label>
+            <select
+              id={newProductFieldId}
+              value={selectedProductId}
+              onChange={(event) => setSelectedProductId(event.target.value)}
+              disabled={saving || referencesLoading || Boolean(referencesError) || availableProducts.length === 0}
+              className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground outline-none focus:border-primary disabled:opacity-50"
+            >
+              <option value="">
+                {referencesLoading ? "Carregando produtos..." : "Selecione um produto"}
+              </option>
+              {availableProducts.map((product) => (
+                <option key={product.id} value={product.id}>{product.name}</option>
+              ))}
+            </select>
+          </div>
 
-                <div className="space-y-1">
-                  <label htmlFor={`sale-quantity-${item.key}`} className="block text-xs font-medium text-muted">
-                    Quantidade
-                  </label>
-                  <input
-                    id={`sale-quantity-${item.key}`}
-                    type="number"
-                    min="1"
-                    step="1"
-                    required
-                    value={item.quantity}
-                    aria-invalid={quantityErrors.length > 0}
-                    aria-describedby={quantityErrors.length > 0 ? `sale-quantity-${item.key}-errors` : undefined}
-                    onChange={(event) => updateItem(index, { quantity: event.target.value })}
-                    disabled={saving}
-                    className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-                  />
-                  <FieldError id={`sale-quantity-${item.key}-errors`} messages={quantityErrors} />
-                </div>
+          <div className="space-y-1">
+            <label htmlFor={newQuantityFieldId} className="block text-xs font-medium text-muted">
+              Quantidade
+            </label>
+            <input
+              id={newQuantityFieldId}
+              type="number"
+              min="1"
+              step="1"
+              value={selectedQuantity}
+              onChange={(event) => setSelectedQuantity(event.target.value)}
+              disabled={saving}
+              className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground outline-none focus:border-primary disabled:opacity-50"
+            />
+          </div>
 
-                <div className="space-y-1">
-                  <span className="block text-xs font-medium text-muted">Preço unitário</span>
-                  <p className="rounded-xl bg-surface-muted px-3 py-2 text-sm">
-                    {item.productId ? currencyFormatter.format(unitPrice) : "—"}
-                  </p>
-                </div>
+          <button
+            type="button"
+            onClick={addItem}
+            disabled={saving || !companyId || referencesLoading || Boolean(referencesError) || availableProducts.length === 0}
+            className="rounded-xl border border-border px-3 py-2 text-sm hover:bg-surface-muted disabled:opacity-50"
+          >
+            Adicionar
+          </button>
+        </div>
 
-                <div className="space-y-1">
-                  <span className="block text-xs font-medium text-muted">Subtotal</span>
-                  <p className="rounded-xl bg-surface-muted px-3 py-2 text-sm font-medium">
-                    {item.productId && quantity > 0 ? currencyFormatter.format(subtotal) : "—"}
-                  </p>
-                </div>
+        {items.length === 0 ? (
+          <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-muted">
+            {sale && sale.items.length === 0
+              ? "Esta venda antiga não possui itens registrados. Adicione produtos para salvá-la."
+              : "Nenhum produto adicionado à venda."}
+          </p>
+        ) : (
+          <ul aria-label="Produtos adicionados" className="max-h-64 space-y-2 overflow-y-auto pr-2">
+            {items.map((item, index) => {
+              const product = productById.get(item.productId);
+              const productErrors = getIndexedFieldErrors(fieldErrors, index, "ProductId");
+              const quantityErrors = getIndexedFieldErrors(fieldErrors, index, "Quantity");
+              const subtotal = getItemSubtotal(item);
 
-                <div className="flex items-end justify-end">
+              return (
+                <li
+                  key={item.key}
+                  className="grid grid-cols-[minmax(0,1fr)_88px_auto] items-center gap-2 rounded-xl border border-border p-3"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">
+                      {product?.name ?? "Produto indisponível"}
+                    </p>
+                    <p className="text-xs text-muted">
+                      Unitário {currencyFormatter.format(getUnitPrice(item.productId))}
+                      {" · "}Subtotal {currencyFormatter.format(subtotal)}
+                    </p>
+                    <FieldError
+                      id={`sale-product-${item.key}-errors`}
+                      messages={productErrors}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor={`sale-quantity-${item.key}`} className="sr-only">
+                      Quantidade de {product?.name ?? "produto"}
+                    </label>
+                    <input
+                      id={`sale-quantity-${item.key}`}
+                      type="number"
+                      min="1"
+                      step="1"
+                      required
+                      value={item.quantity}
+                      aria-label={`Quantidade de ${product?.name ?? "produto"}`}
+                      aria-invalid={quantityErrors.length > 0}
+                      aria-describedby={quantityErrors.length > 0 ? `sale-quantity-${item.key}-errors` : undefined}
+                      onChange={(event) => updateItem(index, { quantity: event.target.value })}
+                      disabled={saving}
+                      className="w-full rounded-xl border border-border bg-surface px-2 py-2 text-sm text-foreground outline-none focus:border-primary disabled:opacity-50"
+                    />
+                    <FieldError
+                      id={`sale-quantity-${item.key}-errors`}
+                      messages={quantityErrors}
+                    />
+                  </div>
+
                   <button
                     type="button"
-                    aria-label="Remover produto"
+                    aria-label={`Remover ${product?.name ?? "produto"}`}
                     title="Remover produto"
                     onClick={() => removeItem(index)}
                     disabled={saving}
-                    className="rounded-xl px-3 py-2 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50"
+                    className="rounded-xl px-2 py-2 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50"
                   >
                     Remover
                   </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
 
         {typeSale === "FREE_SAMPLE" && items.length > 0 && (
           <p className="text-xs text-muted">
@@ -532,7 +604,12 @@ export default function SaleForm({
         {step === "items" && (
           <button
             type="button"
-            onClick={() => { setError(null); setStep("sale"); }}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              setError(null);
+              setStep("sale");
+            }}
             disabled={saving}
             className="rounded-xl border border-border px-4 py-2 text-sm hover:bg-surface-muted disabled:opacity-50"
           >
@@ -542,7 +619,11 @@ export default function SaleForm({
         {step === "sale" ? (
           <button
             type="button"
-            onClick={goToItems}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              goToItems();
+            }}
             disabled={saving || referencesLoading || Boolean(referencesError)}
             className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
           >

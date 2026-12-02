@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import CreateButton from "@/src/components/ui/CreateButton";
+import DataTable from "@/src/components/ui/DataTable";
 import DeleteButton from "@/src/components/ui/DeleteButton";
 import Modal from "@/src/components/ui/Modal";
 import UpdateButton from "@/src/components/ui/UpdateButton";
@@ -133,8 +134,7 @@ export default function ProductsPage() {
 
       {!loading && !error && result && result.items.length > 0 && (
         <>
-          <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
-            <table className="w-full text-left text-sm">
+          <DataTable>
               <thead className="border-b border-border bg-surface-muted">
                 <tr>
                   <th scope="col" className="px-4 py-3">Nome</th>
@@ -168,8 +168,7 @@ export default function ProductsPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+          </DataTable>
         </>
       )}
 

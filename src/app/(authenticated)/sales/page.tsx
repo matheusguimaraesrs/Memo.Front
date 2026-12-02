@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import CreateButton from "@/src/components/ui/CreateButton";
+import DataTable from "@/src/components/ui/DataTable";
 import DeleteButton from "@/src/components/ui/DeleteButton";
 import Modal from "@/src/components/ui/Modal";
 import UpdateButton from "@/src/components/ui/UpdateButton";
@@ -61,6 +62,11 @@ export default function SalesPage() {
   const [loadingSaleId, setLoadingSaleId] = useState<string | null>(null);
   const [editLoadError, setEditLoadError] = useState<string | null>(null);
   const editRequestId = useRef(0);
+  const [viewingSale, setViewingSale] = useState<Sale | null>(null);
+  const [viewingItems, setViewingItems] = useState<SaleItem[] | null>(null);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const [detailsError, setDetailsError] = useState<string | null>(null);
+  const detailsRequestId = useRef(0);
   const [deletingSale, setDeletingSale] = useState<Sale | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -172,6 +178,34 @@ export default function SalesPage() {
     }
   }
 
+  async function openSaleDetails(sale: Sale) {
+    const requestId = ++detailsRequestId.current;
+    setViewingSale(sale);
+    setViewingItems(null);
+    setDetailsError(null);
+    setDetailsLoading(true);
+    try {
+      const items = await saleItemsService.getBySaleId(sale.id);
+      if (requestId === detailsRequestId.current) setViewingItems(items);
+    } catch (loadError: unknown) {
+      if (requestId === detailsRequestId.current) {
+        setDetailsError(
+          loadError instanceof Error ? loadError.message : "Não foi possível carregar os itens da venda.",
+        );
+      }
+    } finally {
+      if (requestId === detailsRequestId.current) setDetailsLoading(false);
+    }
+  }
+
+  function closeSaleDetails() {
+    detailsRequestId.current += 1;
+    setViewingSale(null);
+    setViewingItems(null);
+    setDetailsLoading(false);
+    setDetailsError(null);
+  }
+
   function closeEditSale() {
     editRequestId.current += 1;
     setLoadingSaleId(null);
@@ -207,6 +241,7 @@ export default function SalesPage() {
   const customerNames = new Map(customers.map(({ id, name }) => [id, name]));
   const companyNames = new Map(companies.map(({ id, name }) => [id, name]));
   const sellerNames = new Map(sellers.map(({ id, name }) => [id, name]));
+  const productNames = new Map(products.map(({ id, name }) => [id, name]));
 
   return (
     <section aria-label="Vendas" className="mx-auto w-full max-w-7xl">
@@ -221,8 +256,7 @@ export default function SalesPage() {
       {!loading && !error && result?.items.length === 0 && <p>Nenhuma venda cadastrada.</p>}
 
       {!loading && !error && result && result.items.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
-          <table className="w-full text-left text-sm">
+        <DataTable>
             <thead className="border-b border-border bg-surface-muted">
               <tr>
                 <th scope="col" className="px-4 py-3">Data</th>
@@ -237,7 +271,30 @@ export default function SalesPage() {
             </thead>
             <tbody>
               {result.items.map((sale) => (
-                <tr key={sale.id} className="border-b border-border last:border-0">
+                <tr
+                  key={sale.id}
+                  tabIndex={0}
+                  aria-label={`Abrir detalhes da venda de ${customerNames.get(sale.customerId) ?? "cliente"}`}
+                  onClick={(event) => {
+                    if (
+                      event.target instanceof Element &&
+                      event.target.closest("button, a, input, select, textarea")
+                    ) {
+                      return;
+                    }
+                    void openSaleDetails(sale);
+                  }}
+                  onKeyDown={(event) => {
+                    if (
+                      event.target === event.currentTarget &&
+                      (event.key === "Enter" || event.key === " ")
+                    ) {
+                      event.preventDefault();
+                      void openSaleDetails(sale);
+                    }
+                  }}
+                  className="cursor-pointer border-b border-border last:border-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                >
                   <td className="whitespace-nowrap px-4 py-3">{getSaleDateLabel(sale.saleDate)}</td>
                   <td className="px-4 py-3">{customerNames.get(sale.customerId) ?? "Cliente não disponível"}</td>
                   <td className="px-4 py-3">{companyNames.get(sale.companyId) ?? "Empresa não disponível"}</td>
@@ -261,8 +318,7 @@ export default function SalesPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
+        </DataTable>
       )}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
@@ -335,6 +391,91 @@ export default function SalesPage() {
             onSubmit={handleUpdateSale}
             onCancel={closeEditSale}
           />
+        )}
+      </Modal>
+      <Modal
+        open={viewingSale !== null}
+        title="Detalhes da venda"
+        onClose={closeSaleDetails}
+      >
+        {viewingSale && (
+          <div className="space-y-5">
+            {detailsLoading && <p role="status">Carregando itens da venda...</p>}
+            {detailsError && (
+              <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+                Não foi possível carregar os itens da venda: {detailsError}
+              </p>
+            )}
+
+            <dl className="grid gap-4 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-muted">Data</dt>
+                <dd>{getSaleDateLabel(viewingSale.saleDate)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted">Tipo</dt>
+                <dd>{getSaleTypeLabel(viewingSale.typeSale)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted">Cliente</dt>
+                <dd>{customerNames.get(viewingSale.customerId) ?? "Cliente não disponível"}</dd>
+              </div>
+              <div>
+                <dt className="text-muted">Empresa</dt>
+                <dd>{companyNames.get(viewingSale.companyId) ?? "Empresa não disponível"}</dd>
+              </div>
+              <div>
+                <dt className="text-muted">Vendedor</dt>
+                <dd>{sellerNames.get(viewingSale.sellerId) ?? "Vendedor não disponível"}</dd>
+              </div>
+            </dl>
+
+            {!detailsLoading && !detailsError && viewingItems?.length === 0 && (
+              <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-muted">
+                Esta venda não possui itens registrados.
+              </p>
+            )}
+            {!detailsLoading && !detailsError && viewingItems && viewingItems.length > 0 && (
+              <div className="max-h-64 space-y-2 overflow-y-auto pr-2">
+                <h3 className="font-semibold">Itens da venda</h3>
+                {viewingItems.map((item) => {
+                  const itemSubtotal = viewingSale.typeSale === "FREE_SAMPLE"
+                    ? 0
+                    : item.quantity * item.unitPrice;
+
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-start justify-between gap-4 rounded-xl border border-border p-3 text-sm"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-medium">
+                          {productNames.get(item.productId) ?? "Produto não disponível"}
+                        </p>
+                        <p className="text-xs text-muted">
+                          {item.quantity} × {currencyFormatter.format(item.unitPrice)}
+                        </p>
+                      </div>
+                      <strong className="whitespace-nowrap">
+                        {currencyFormatter.format(itemSubtotal)}
+                      </strong>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="space-y-2 border-t border-border pt-4 text-sm">
+              <div className="flex justify-between gap-4">
+                <span>Total da venda</span>
+                <strong>{currencyFormatter.format(viewingSale.amount)}</strong>
+              </div>
+              <div className="flex justify-between gap-4 text-muted">
+                <span>Comissão</span>
+                <span>{currencyFormatter.format(viewingSale.commission)}</span>
+              </div>
+            </div>
+          </div>
         )}
       </Modal>
       <Modal

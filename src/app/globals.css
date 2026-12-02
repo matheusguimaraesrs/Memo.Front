@@ -89,6 +89,18 @@ body {
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
 
+.data-table tbody tr:nth-child(odd) {
+  background-color: var(--surface);
+}
+
+.data-table tbody tr:nth-child(even) {
+  background-color: var(--surface-muted);
+}
+
+.data-table tbody tr:hover {
+  background-color: var(--primary-soft);
+}
+
 .modal-dialog {
   --modal-close-duration: 220ms;
   opacity: 0;
