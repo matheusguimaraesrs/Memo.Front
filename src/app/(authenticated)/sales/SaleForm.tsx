@@ -52,14 +52,8 @@ function getDateLabel(value: string) {
   return year && month && day ? `${day}/${month}/${year}` : "data inválida";
 }
 
-function isFutureDateTime(date: Date) {
-  return date.getTime() > Date.now();
-}
-
-function getTomorrowLocalDate() {
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  return toLocalDate(tomorrow);
+function isFutureDate(value: string) {
+  return value > toLocalDate(new Date());
 }
 
 function getIndexedFieldErrors(
@@ -100,14 +94,15 @@ export default function SaleForm({
   const firstExistingInstallment = sale?.installments
     .slice()
     .sort((left, right) => left.installmentNumber - right.installmentNumber)[0];
-  const todayLocalDate = toLocalDate(new Date());
-  const minimumCashDueDate = getTomorrowLocalDate();
+  const initialSaleDate = toLocalDate(sale ? new Date(sale.saleDate) : new Date());
+  const initialPaymentStartDate = sale?.invoice?.billingDate.slice(0, 10) ??
+    initialSaleDate;
   const initialCashDueDate = firstExistingInstallment?.dueDate.slice(0, 10) ??
     sale?.cashDueDate?.slice(0, 10) ??
-    toLocalDate(sale ? new Date(sale.saleDate) : new Date());
+    initialPaymentStartDate;
   const initialFirstInstallmentDueDate = firstExistingInstallment?.dueDate.slice(0, 10) ??
     sale?.firstInstallmentDueDate?.slice(0, 10) ??
-    toLocalDate(sale ? new Date(sale.saleDate) : new Date());
+    initialPaymentStartDate;
   const [installmentPaymentSelected, setInstallmentPaymentSelected] = useState(
     () => (sale?.installmentCount ?? 1) > 1,
   );
@@ -115,23 +110,23 @@ export default function SaleForm({
     () => String(sale && sale.installmentCount > 1 ? sale.installmentCount : 2),
   );
   const [firstInstallmentDueDate, setFirstInstallmentDueDate] = useState(
-    () => initialFirstInstallmentDueDate > todayLocalDate
+    () => initialFirstInstallmentDueDate >= initialPaymentStartDate
       ? initialFirstInstallmentDueDate
-      : minimumCashDueDate,
+      : initialPaymentStartDate,
   );
   const [installmentIntervalDays, setInstallmentIntervalDays] = useState(
     () => String(sale?.installmentIntervalDays || 30),
   );
   const [cashDueDate, setCashDueDate] = useState(
-    () => initialCashDueDate > todayLocalDate ? initialCashDueDate : minimumCashDueDate,
+    () => initialCashDueDate >= initialPaymentStartDate
+      ? initialCashDueDate
+      : initialPaymentStartDate,
   );
   const [customerId, setCustomerId] = useState(sale?.customerId ?? "");
   const [companyId, setCompanyId] = useState(sale?.companyId ?? "");
   const [sellerId, setSellerId] = useState(sale?.sellerId ?? "");
-  const [saleDate, setSaleDate] = useState(() =>
-    toLocalDateTime(sale ? new Date(sale.saleDate) : new Date()),
-  );
-  const invoiceBillingDate = sale?.invoice?.billingDate.slice(0, 10) ?? saleDate.slice(0, 10);
+  const [saleDate, setSaleDate] = useState(initialSaleDate);
+  const invoiceBillingDate = sale?.invoice?.billingDate.slice(0, 10) ?? saleDate;
   const [typeSale, setTypeSale] = useState<SaleType>(sale?.typeSale ?? "SALE");
   const [invoiceNumber, setInvoiceNumber] = useState(sale?.invoice?.invoiceNumber ?? "");
   const [selectedProductId, setSelectedProductId] = useState("");
@@ -158,7 +153,7 @@ export default function SaleForm({
   const currentCompanyAvailable = companies.some(({ id }) => id === sale?.companyId);
   const currentSellerAvailable = sellers.some(({ id }) => id === sale?.sellerId);
   const hasPaidInstallments = sale?.installments.some((installment) => installment.isPaid) ?? false;
-  const maximumDateTime = toLocalDateTime(new Date());
+  const maximumDate = toLocalDate(new Date());
   const productById = new Map(products.map((product) => [product.id, product]));
   const selectedCompany = companies.find((company) => company.id === companyId);
   const availableProducts = products.filter((product) =>
@@ -245,13 +240,13 @@ export default function SaleForm({
       return;
     }
 
-    const parsedSaleDate = new Date(saleDate);
+    const parsedSaleDate = new Date(`${saleDate}T00:00:00`);
     if (!saleDate || Number.isNaN(parsedSaleDate.getTime())) {
-      setError("Informe uma data e hora válidas para a venda.");
+      setError("Informe uma data válida para o faturamento.");
       return;
     }
-    if (isFutureDateTime(parsedSaleDate)) {
-      setError("A data da venda não pode ser futura.");
+    if (isFutureDate(saleDate)) {
+      setError("A data do faturamento não pode ser futura.");
       return;
     }
 
@@ -268,9 +263,14 @@ export default function SaleForm({
       return;
     }
 
-    const parsedSaleDate = new Date(saleDate);
-    if (!saleDate || Number.isNaN(parsedSaleDate.getTime()) || isFutureDateTime(parsedSaleDate)) {
-      setError("Informe uma data e hora válidas para a venda.");
+    const parsedSaleDate = new Date(`${saleDate}T00:00:00`);
+    if (!saleDate || Number.isNaN(parsedSaleDate.getTime())) {
+      setError("Informe uma data válida para o faturamento.");
+      setStep("sale");
+      return;
+    }
+    if (isFutureDate(saleDate)) {
+      setError("A data do faturamento não pode ser futura.");
       setStep("sale");
       return;
     }
@@ -302,9 +302,9 @@ export default function SaleForm({
       if (
         !firstInstallmentDueDate ||
         Number.isNaN(new Date(`${firstInstallmentDueDate}T00:00:00`).getTime()) ||
-        firstInstallmentDueDate <= toLocalDate(new Date())
+        firstInstallmentDueDate < invoiceBillingDate
       ) {
-        return "A data da primeira parcela deve ser futura.";
+        return "O vencimento da primeira parcela não pode ser anterior ao faturamento.";
       }
       if (!Number.isInteger(Number(installmentIntervalDays)) || Number(installmentIntervalDays) < 1) {
         return "O intervalo entre parcelas deve ser de pelo menos um dia.";
@@ -312,9 +312,9 @@ export default function SaleForm({
     } else if (
       !cashDueDate ||
       Number.isNaN(new Date(`${cashDueDate}T00:00:00`).getTime()) ||
-      cashDueDate <= toLocalDate(new Date())
+      cashDueDate < invoiceBillingDate
     ) {
-      return "A data do pagamento à vista deve ser futura.";
+      return "O vencimento não pode ser anterior ao faturamento.";
     }
 
     return null;
@@ -370,14 +370,14 @@ export default function SaleForm({
       return;
     }
 
-    const parsedSaleDate = new Date(saleDate);
+    const parsedSaleDate = new Date(`${saleDate}T00:00:00`);
     if (!saleDate || Number.isNaN(parsedSaleDate.getTime())) {
-      setError("Informe uma data e hora válidas para a venda.");
+      setError("Informe uma data válida para o faturamento.");
       setStep("sale");
       return;
     }
-    if (isFutureDateTime(parsedSaleDate)) {
-      setError("A data da venda não pode ser futura.");
+    if (isFutureDate(saleDate)) {
+      setError("A data do faturamento não pode ser futura.");
       setStep("sale");
       return;
     }
@@ -589,13 +589,12 @@ export default function SaleForm({
       </div>
 
       <div className="space-y-2">
-        <label htmlFor={dateFieldId} className="block text-sm font-medium">Data da venda</label>
+        <label htmlFor={dateFieldId} className="block text-sm font-medium">Faturamento</label>
         <input
           id={dateFieldId}
-          type="datetime-local"
-          lang="pt-BR"
+          type="date"
           required
-          max={maximumDateTime}
+          max={maximumDate}
           value={saleDate}
           aria-invalid={dateErrors.length > 0}
           aria-describedby={dateErrors.length > 0 ? `${dateFieldId}-errors` : undefined}
@@ -859,15 +858,15 @@ export default function SaleForm({
                 <div className="space-y-2">
                   <label htmlFor={firstInstallmentDateFieldId} className="block text-sm font-medium sm:min-h-10">
                     {installmentPaymentSelected
-                      ? "Data da primeira parcela"
-                      : "Data do pagamento"}
+                      ? "Vencimento da primeira parcela"
+                      : "Vencimento"}
                   </label>
                   {installmentPaymentSelected ? (
                     <input
                       id={firstInstallmentDateFieldId}
                       type="date"
                       required
-                      min={minimumCashDueDate}
+                      min={invoiceBillingDate}
                       value={firstInstallmentDueDate}
                       onChange={(event) => setFirstInstallmentDueDate(event.target.value)}
                       disabled={saving || hasPaidInstallments}
@@ -878,7 +877,7 @@ export default function SaleForm({
                       id={firstInstallmentDateFieldId}
                       type="date"
                       required
-                      min={minimumCashDueDate}
+                      min={invoiceBillingDate}
                       value={cashDueDate}
                       onChange={(event) => setCashDueDate(event.target.value)}
                       disabled={saving || hasPaidInstallments}
@@ -903,8 +902,8 @@ export default function SaleForm({
                 </div>
                 <p className="text-xs text-muted sm:col-span-3">
                   {installmentPaymentSelected
-                    ? "A primeira parcela vence na data selecionada, independentemente do faturamento. As demais seguem o intervalo informado; a diferença de centavos fica na última."
-                    : "A parcela à vista vence na data futura selecionada, independentemente da data de faturamento."}
+                    ? "O primeiro vencimento é na data selecionada, independentemente do faturamento. Os demais seguem o intervalo informado; a diferença de centavos fica na última parcela."
+                    : "O vencimento à vista é na data selecionada, independentemente do faturamento."}
                 </p>
               </div>
             </>
@@ -926,9 +925,7 @@ export default function SaleForm({
                 </p>
               )}
               <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-muted">
-                Data de faturamento: {sale?.invoice
-                  ? getDateLabel(invoiceBillingDate)
-                  : getDateLabel(invoiceBillingDate)}
+                Faturamento: {getDateLabel(invoiceBillingDate)}
               </p>
               <div className="space-y-2">
                 <label htmlFor={invoiceNumberFieldId} className="block text-sm font-medium">

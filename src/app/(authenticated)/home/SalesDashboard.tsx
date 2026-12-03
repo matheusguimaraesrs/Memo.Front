@@ -21,6 +21,11 @@ interface ChartPoint {
   label: string;
 }
 
+interface HoveredPoint {
+  point: ChartPoint;
+  series: "paid" | "unpaid";
+}
+
 const periods: { value: Period; label: string }[] = [
   { value: "year", label: "Ano" },
   { value: "month", label: "Mês" },
@@ -181,9 +186,16 @@ function getPeriodDescription(period: Period, date: Date) {
   return "hoje";
 }
 
+function getBucketDateLabel(date: Date, period: Period) {
+  return period === "year"
+    ? date.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })
+    : date.toLocaleDateString("pt-BR");
+}
+
 export default function SalesDashboard() {
   const [entries, setEntries] = useState<SaleCashFlowEntry[]>([]);
   const [period, setPeriod] = useState<Period>("year");
+  const [hoveredPoint, setHoveredPoint] = useState<HoveredPoint | null>(null);
   const [referenceDate, setReferenceDate] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -252,11 +264,11 @@ export default function SalesDashboard() {
 
   const paidPoints = createPoints(
     buckets.map((bucket) => bucket.paid),
-    buckets.map((bucket) => bucket.label),
+    buckets.map((bucket) => getBucketDateLabel(bucket.date, period)),
   );
   const unpaidPoints = createPoints(
     buckets.map((bucket) => bucket.unpaid),
-    buckets.map((bucket) => bucket.label),
+    buckets.map((bucket) => getBucketDateLabel(bucket.date, period)),
   );
   const paidPath = getSmoothPath(paidPoints);
   const unpaidPath = getSmoothPath(unpaidPoints);
@@ -268,6 +280,20 @@ export default function SalesDashboard() {
     : "";
   const visiblePaidPoints = paidPoints.filter((point) => point.value > 0);
   const visibleUnpaidPoints = unpaidPoints.filter((point) => point.value > 0);
+  const tooltipWidth = 184;
+  const tooltipHeight = 68;
+  const tooltipX = hoveredPoint
+    ? Math.max(left + 4, Math.min(
+      hoveredPoint.point.x - tooltipWidth / 2,
+      chartWidth - right - tooltipWidth,
+    ))
+    : 0;
+  const tooltipY = hoveredPoint
+    ? hoveredPoint.point.y - tooltipHeight - 12 >= top
+      ? hoveredPoint.point.y - tooltipHeight - 12
+      : hoveredPoint.point.y + 12
+    : 0;
+  const tooltipColor = hoveredPoint?.series === "paid" ? "#10b981" : "#3b82f6";
 
   return (
     <section aria-label="Dashboard de vendas" className="mt-8">
@@ -351,6 +377,9 @@ export default function SalesDashboard() {
                       <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.2" />
                       <stop offset="100%" stopColor="#3b82f6" stopOpacity="0" />
                     </linearGradient>
+                    <filter id="chart-tooltip-shadow" x="-30%" y="-30%" width="160%" height="180%">
+                      <feDropShadow dx="0" dy="5" stdDeviation="8" floodColor="#000000" floodOpacity="0.2" />
+                    </filter>
                   </defs>
 
                   {[0, 0.25, 0.5, 0.75, 1].map((fraction) => {
@@ -395,31 +424,101 @@ export default function SalesDashboard() {
                   />
 
                   {visiblePaidPoints.map((point) => (
-                    <circle
-                      key={`paid-${point.x}-${point.y}`}
-                      cx={point.x}
-                      cy={point.y}
-                      r="3.5"
-                      fill="#10b981"
-                      stroke="var(--surface)"
-                      strokeWidth="2"
-                    >
-                      <title>{point.label}: {currencyFormatter.format(point.value)}</title>
-                    </circle>
+                    <g key={`paid-${point.x}-${point.y}`}>
+                      <circle
+                        cx={point.x}
+                        cy={point.y}
+                        r="10"
+                        fill="transparent"
+                        className="cursor-pointer"
+                        tabIndex={0}
+                        role="img"
+                        aria-label={`Recebido em ${point.label}: ${currencyFormatter.format(point.value)}`}
+                        onMouseEnter={() => setHoveredPoint({ point, series: "paid" })}
+                        onMouseLeave={() => setHoveredPoint(null)}
+                        onFocus={() => setHoveredPoint({ point, series: "paid" })}
+                        onBlur={() => setHoveredPoint(null)}
+                      />
+                      <circle
+                        cx={point.x}
+                        cy={point.y}
+                        r="3.5"
+                        fill="#10b981"
+                        stroke="var(--surface)"
+                        strokeWidth="2"
+                        pointerEvents="none"
+                      />
+                    </g>
                   ))}
                   {visibleUnpaidPoints.map((point) => (
-                    <circle
-                      key={`unpaid-${point.x}-${point.y}`}
-                      cx={point.x}
-                      cy={point.y}
-                      r="3.5"
-                      fill="#3b82f6"
-                      stroke="var(--surface)"
-                      strokeWidth="2"
-                    >
-                      <title>{point.label}: {currencyFormatter.format(point.value)}</title>
-                    </circle>
+                    <g key={`unpaid-${point.x}-${point.y}`}>
+                      <circle
+                        cx={point.x}
+                        cy={point.y}
+                        r="10"
+                        fill="transparent"
+                        className="cursor-pointer"
+                        tabIndex={0}
+                        role="img"
+                        aria-label={`Em aberto em ${point.label}: ${currencyFormatter.format(point.value)}`}
+                        onMouseEnter={() => setHoveredPoint({ point, series: "unpaid" })}
+                        onMouseLeave={() => setHoveredPoint(null)}
+                        onFocus={() => setHoveredPoint({ point, series: "unpaid" })}
+                        onBlur={() => setHoveredPoint(null)}
+                      />
+                      <circle
+                        cx={point.x}
+                        cy={point.y}
+                        r="3.5"
+                        fill="#3b82f6"
+                        stroke="var(--surface)"
+                        strokeWidth="2"
+                        pointerEvents="none"
+                      />
+                    </g>
                   ))}
+
+                  {hoveredPoint && (
+                    <g pointerEvents="none">
+                      <rect
+                        x={tooltipX}
+                        y={tooltipY}
+                        width={tooltipWidth}
+                        height={tooltipHeight}
+                        rx="13"
+                        fill="var(--surface)"
+                        stroke="var(--border)"
+                        filter="url(#chart-tooltip-shadow)"
+                      />
+                      <circle cx={tooltipX + 17} cy={tooltipY + 19} r="4" fill={tooltipColor} />
+                      <text
+                        x={tooltipX + 28}
+                        y={tooltipY + 23}
+                        fill="var(--muted)"
+                        fontSize="10"
+                        fontWeight="500"
+                      >
+                        {hoveredPoint.series === "paid" ? "RECEBIDO" : "EM ABERTO"}
+                      </text>
+                      <text
+                        x={tooltipX + 14}
+                        y={tooltipY + 45}
+                        fill="var(--foreground)"
+                        fontSize="14"
+                        fontWeight="600"
+                      >
+                        {currencyFormatter.format(hoveredPoint.point.value)}
+                      </text>
+                      <text
+                        x={tooltipX + 14}
+                        y={tooltipY + 59}
+                        fill="var(--muted)"
+                        fontSize="10"
+                      >
+                        {hoveredPoint.point.label}
+                      </text>
+                    </g>
+                  )}
 
                   {buckets.map((bucket, index) => {
                     const shouldShowLabel = period !== "month" ||

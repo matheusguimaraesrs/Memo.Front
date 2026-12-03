@@ -52,12 +52,17 @@ function getSaleTypeLabel(type: Sale["typeSale"]) {
 
 function getSaleDateLabel(value: string) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "Data inválida" : date.toLocaleString("pt-BR");
+  return Number.isNaN(date.getTime()) ? "Data inválida" : date.toLocaleDateString("pt-BR");
 }
 
 function getInstallmentDateLabel(value: string) {
   const date = new Date(`${value}T00:00:00`);
   return Number.isNaN(date.getTime()) ? "Data inválida" : date.toLocaleDateString("pt-BR");
+}
+
+function getSaleDueDateLabel(sale: Sale) {
+  const dueDate = sale.cashDueDate ?? sale.firstInstallmentDueDate;
+  return dueDate ? getInstallmentDateLabel(dueDate) : "—";
 }
 
 function areAllInstallmentsPaid(installments: Installment[]) {
@@ -67,6 +72,13 @@ function areAllInstallmentsPaid(installments: Installment[]) {
 function areInstallmentsPartiallyPaid(installments: Installment[]) {
   return installments.some((installment) => installment.isPaid) &&
     installments.some((installment) => !installment.isPaid);
+}
+
+function areInstallmentsOverdue(installments: Installment[]) {
+  const today = new Date().toISOString().slice(0, 10);
+  return installments.some((installment) =>
+    !installment.isPaid && installment.dueDate < today,
+  );
 }
 
 export default function SalesPage() {
@@ -100,12 +112,13 @@ export default function SalesPage() {
   const [referencesError, setReferencesError] = useState<string | null>(null);
 
   function updateSalePaymentStatus(saleId: string, installments: Installment[]) {
+    const isOverdue = areInstallmentsOverdue(installments);
     const isPartiallyPaid = areInstallmentsPartiallyPaid(installments);
     const isPaid = areAllInstallmentsPaid(installments);
     setResult((current) => current ? {
       ...current,
       items: current.items.map((sale) => sale.id === saleId
-        ? { ...sale, isPartiallyPaid, isPaid }
+        ? { ...sale, isOverdue, isPartiallyPaid, isPaid }
         : sale),
     } : current);
   }
@@ -343,7 +356,8 @@ export default function SalesPage() {
         <DataTable>
             <thead className="border-b border-border bg-surface-muted">
               <tr>
-                <th scope="col" className="px-4 py-3">Data</th>
+                <th scope="col" className="px-4 py-3">Faturamento</th>
+                <th scope="col" className="px-4 py-3">Vencimento</th>
                 <th scope="col" className="px-4 py-3">NF</th>
                 <th scope="col" className="px-4 py-3">Status</th>
                 <th scope="col" className="px-4 py-3">Cliente</th>
@@ -382,6 +396,7 @@ export default function SalesPage() {
                   className="cursor-pointer border-b border-border last:border-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   <td className="whitespace-nowrap px-4 py-3">{getSaleDateLabel(sale.saleDate)}</td>
+                  <td className="whitespace-nowrap px-4 py-3">{getSaleDueDateLabel(sale)}</td>
                   <td className="whitespace-nowrap px-4 py-3">
                     {sale.invoice?.invoiceNumber ?? "—"}
                   </td>
@@ -391,16 +406,20 @@ export default function SalesPage() {
                         className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
                           sale.isPaid
                             ? "bg-emerald-500/10 text-emerald-500"
-                            : sale.isPartiallyPaid
-                              ? "bg-amber-500/10 text-amber-500"
-                              : "bg-blue-500/10 text-blue-500"
+                            : sale.isOverdue
+                              ? "bg-red-500/10 text-red-500"
+                              : sale.isPartiallyPaid
+                                ? "bg-amber-500/10 text-amber-500"
+                                : "bg-blue-500/10 text-blue-500"
                         }`}
                       >
                         {sale.isPaid
                           ? "Pago"
-                          : sale.isPartiallyPaid
-                            ? "Parcialmente paga"
-                            : "Faturado"}
+                          : sale.isOverdue
+                            ? "Não paga"
+                            : sale.isPartiallyPaid
+                              ? "Parcialmente paga"
+                              : "Faturado"}
                       </span>
                     ) : (
                       <span className="text-muted">
@@ -521,7 +540,7 @@ export default function SalesPage() {
 
             <dl className="grid gap-4 text-sm sm:grid-cols-2">
               <div>
-                <dt className="text-muted">Data</dt>
+                <dt className="text-muted">Faturamento</dt>
                 <dd>{getSaleDateLabel(viewingSale.saleDate)}</dd>
               </div>
               <div>
@@ -551,7 +570,7 @@ export default function SalesPage() {
                     <dd>{viewingSale.invoice.invoiceNumber}</dd>
                   </div>
                   <div>
-                    <dt className="text-muted">Data de faturamento</dt>
+                    <dt className="text-muted">Faturamento</dt>
                     <dd>{getInstallmentDateLabel(viewingSale.invoice.billingDate)}</dd>
                   </div>
                 </dl>
@@ -581,9 +600,9 @@ export default function SalesPage() {
                 <p className="text-xs text-muted">
                   {viewingSale.installmentCount === 1
                     ? viewingCashDueDate
-                      ? `Pagamento à vista, com vencimento em ${getInstallmentDateLabel(viewingCashDueDate)}.`
-                      : "Pagamento à vista; defina a data de vencimento ao editar a venda."
-                    : `${viewingSale.installmentCount} parcelas; primeira em ${viewingSale.firstInstallmentDueDate
+                    ? `Pagamento à vista; vencimento em ${getInstallmentDateLabel(viewingCashDueDate)}.`
+                    : "Pagamento à vista; defina o vencimento ao editar a venda."
+                    : `${viewingSale.installmentCount} parcelas; primeiro vencimento em ${viewingSale.firstInstallmentDueDate
                       ? getInstallmentDateLabel(viewingSale.firstInstallmentDueDate)
                       : "data não definida"} e intervalo de ${viewingSale.installmentIntervalDays} dias.`}
                 </p>

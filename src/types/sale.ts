@@ -24,6 +24,7 @@ export interface Sale {
   installmentIntervalDays: number;
   cashDueDate: string | null;
   invoice: Invoice | null;
+  isOverdue: boolean;
   isPartiallyPaid: boolean;
   isPaid: boolean;
 }
