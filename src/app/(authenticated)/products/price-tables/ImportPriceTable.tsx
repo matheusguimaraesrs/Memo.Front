@@ -2,6 +2,7 @@
 
 import { useRef, useState, type ChangeEvent } from "react";
 import DataTable from "@/src/components/ui/DataTable";
+import DeleteButton from "@/src/components/ui/DeleteButton";
 import Modal from "@/src/components/ui/Modal";
 import { priceTablesService } from "@/src/services/priceTables";
 import type { ImportStatus, PriceTableImport } from "@/src/types/priceTable";
@@ -41,6 +42,9 @@ export default function ImportPriceTable({
   const [preview, setPreview] = useState<PriceTableImport | null>(null);
   const [busy, setBusy] = useState<"reading" | "importing" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [excludedCodes, setExcludedCodes] = useState<string[]>([]);
+  const selected = preview?.products.filter((product) => !excludedCodes.includes(product.code)) ?? [];
+  const selectedByLine = Map.groupBy(selected, (product) => product.line);
 
   function close() {
     if (busy === "importing") return;
@@ -50,21 +54,22 @@ export default function ImportPriceTable({
   }
 
   async function handleFile(event: ChangeEvent<HTMLInputElement>) {
-    const selected = event.target.files?.[0];
+    const chosen = event.target.files?.[0];
     // Limpa o campo para que o mesmo arquivo possa ser escolhido de novo.
     event.target.value = "";
-    if (!selected) return;
+    if (!chosen) return;
     setPreview(null);
     setError(null);
-    setFile(selected);
-    if (selected.size > MAX_FILE_BYTES) {
+    setExcludedCodes([]);
+    setFile(chosen);
+    if (chosen.size > MAX_FILE_BYTES) {
       setError("O arquivo deve ter no máximo 5 MB.");
       return;
     }
 
     setBusy("reading");
     try {
-      setPreview(await priceTablesService.importPdf(companyId, selected));
+      setPreview(await priceTablesService.importPdf(companyId, chosen));
     } catch (readError: unknown) {
       setError(readError instanceof Error ? readError.message : "Não foi possível ler o PDF.");
     } finally {
@@ -77,7 +82,7 @@ export default function ImportPriceTable({
     setError(null);
     setBusy("importing");
     try {
-      const result = await priceTablesService.importPdf(companyId, file, true);
+      const result = await priceTablesService.importPdf(companyId, file, true, excludedCodes);
       setFile(null);
       setPreview(null);
       onImported(result);
@@ -89,7 +94,7 @@ export default function ImportPriceTable({
   }
 
   function count(status: ImportStatus) {
-    return preview?.products.filter((product) => product.status === status).length ?? 0;
+    return selected.filter((product) => product.status === status).length;
   }
 
   return (
@@ -118,13 +123,38 @@ export default function ImportPriceTable({
               <div className="rounded-xl bg-surface-muted p-4 text-sm">
                 <p className="font-medium">{preview.name} · {formatMonth(preview.referenceMonth)}</p>
                 <p className="text-muted">
-                  {preview.products.length} produtos: {count("NEW")} novos, {count("UPDATED")} atualizados,{" "}
+                  {selected.length} produtos: {count("NEW")} novos, {count("UPDATED")} atualizados,{" "}
                   {count("RESTORED")} restaurados e {count("UNCHANGED")} sem mudança no cadastro.
                 </p>
                 <p className="mt-1 text-muted">
                   A tabela de preços da empresa será substituída. Vendas já registradas não mudam.
                 </p>
               </div>
+
+              {excludedCodes.length > 0 && (
+                <p role="status" className="flex flex-wrap items-center gap-x-3 text-sm text-muted">
+                  <span>
+                    {excludedCodes.length} {excludedCodes.length === 1 ? "produto retirado" : "produtos retirados"} da
+                    importação.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setExcludedCodes((current) => current.slice(0, -1))}
+                    disabled={busy !== null}
+                    className="text-primary underline"
+                  >
+                    Desfazer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExcludedCodes([])}
+                    disabled={busy !== null}
+                    className="text-primary underline"
+                  >
+                    Restaurar todos
+                  </button>
+                </p>
+              )}
 
               {preview.warnings.length > 0 && (
                 <ul role="alert" className="space-y-1 rounded-xl bg-amber-500/10 px-4 py-3 text-sm text-amber-600">
@@ -140,40 +170,56 @@ export default function ImportPriceTable({
                 </div>
               )}
 
-              <div className="max-h-[45dvh] overflow-y-auto">
-                <DataTable>
-                  <thead className="border-b border-border bg-surface-muted">
-                    <tr>
-                      <th scope="col" className="px-3 py-2">Linha</th>
-                      <th scope="col" className="px-3 py-2">Código</th>
-                      <th scope="col" className="min-w-56 px-3 py-2">Produto</th>
-                      {preview.tierStartsKg.map((start, index) => (
-                        <th key={start} scope="col" className="px-3 py-2">{getTierLabel(preview.tierStartsKg, index)}</th>
-                      ))}
-                      <th scope="col" className="px-3 py-2">Carga fechada</th>
-                      <th scope="col" className="px-3 py-2">Cadastro</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {preview.products.map((product) => (
-                      <tr key={product.code} className="border-b border-border last:border-0">
-                        <td className="px-3 py-2">{product.line}</td>
-                        <td className="px-3 py-2">{product.code}</td>
-                        <td className="px-3 py-2">
-                          {product.name}
-                          <span className="block text-xs text-muted">{formatWeight(product.weightKg)}</span>
-                        </td>
-                        {product.tierPrices.map((price, index) => (
-                          <td key={preview.tierStartsKg[index]} className="whitespace-nowrap px-3 py-2">
-                            {formatCurrency(price)}
+              <div className="relative max-h-[45dvh] space-y-6 overflow-y-auto">
+                {[...selectedByLine].map(([line, lineProducts]) => (
+                  <section key={line} aria-label={`Linha ${line}`} className="space-y-2">
+                    <h3 className="text-base font-semibold">Linha {line}</h3>
+                    <DataTable fixedMinWidth={`${29 + (preview.tierStartsKg.length + 1) * 6.5}rem`}>
+                      <thead className="border-b border-border bg-surface-muted">
+                        <tr>
+                          <th scope="col" className="w-22 px-3 py-2">Código</th>
+                          <th scope="col" className="px-3 py-2">Produto</th>
+                          {preview.tierStartsKg.map((start, index) => (
+                            <th key={start} scope="col" className="w-26 px-3 py-2">
+                              {getTierLabel(preview.tierStartsKg, index)}
+                            </th>
+                          ))}
+                          <th scope="col" className="w-26 px-3 py-2">Carga fechada</th>
+                          <th scope="col" className="w-30 px-3 py-2">Cadastro</th>
+                          <th scope="col" className="w-16 px-3 py-2"><span className="sr-only">Retirar</span></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                      {lineProducts.map((product) => (
+                        <tr key={product.code} className="border-b border-border last:border-0">
+                          <td className="px-3 py-2">{product.code}</td>
+                          <td className="px-3 py-2">
+                            {product.name}
+                            <span className="block text-xs text-muted">{formatWeight(product.weightKg)}</span>
                           </td>
-                        ))}
-                        <td className="whitespace-nowrap px-3 py-2">{formatCurrency(product.fullLoadPrice)}</td>
-                        <td className="whitespace-nowrap px-3 py-2">{STATUS_LABELS[product.status]}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </DataTable>
+                          {product.tierPrices.map((price, index) => (
+                            <td key={preview.tierStartsKg[index]} className="whitespace-nowrap px-3 py-2">
+                              {formatCurrency(price)}
+                            </td>
+                          ))}
+                          <td className="whitespace-nowrap px-3 py-2">{formatCurrency(product.fullLoadPrice)}</td>
+                          <td className="whitespace-nowrap px-3 py-2">{STATUS_LABELS[product.status]}</td>
+                          <td className="px-2 py-2 text-right">
+                            {/* Produtos já cadastrados sempre acompanham a tabela nova. */}
+                            {(product.status === "NEW" || product.status === "RESTORED") && (
+                              <DeleteButton
+                                label={`Retirar ${product.code} ${product.name} da importação`}
+                                onClick={() => setExcludedCodes((current) => [...current, product.code])}
+                                disabled={busy !== null}
+                              />
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                      </tbody>
+                    </DataTable>
+                  </section>
+                ))}
               </div>
             </>
           )}
@@ -190,7 +236,7 @@ export default function ImportPriceTable({
             <button
               type="button"
               onClick={() => void handleConfirm()}
-              disabled={!preview || busy !== null}
+              disabled={selected.length === 0 || busy !== null}
               className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
             >
               {busy === "importing" ? "Importando..." : "Confirmar importação"}

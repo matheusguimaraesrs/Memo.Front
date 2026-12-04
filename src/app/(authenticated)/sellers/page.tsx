@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import CreateSellerForm from "./CreateSellerForm"
 import UpdateSellerForm from "./UpdateSellerForm"
 import Modal from "@/src/components/ui/Modal"
+import Pagination from "@/src/components/ui/Pagination"
 import DataTable from "@/src/components/ui/DataTable"
 import CreateButton from "@/src/components/ui/CreateButton"
 import UpdateButton from "@/src/components/ui/UpdateButton"
@@ -167,34 +168,12 @@ export default function SellersPage() {
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
         {!loading && !error && result && (
-          <nav
-            aria-label="Paginação de vendedores"
-            className="flex items-center justify-start gap-3 text-sm text-muted"
-          >
-            <button
-              type="button"
-              aria-label="Página anterior"
-              disabled={page <= 1}
-              onClick={() => setPage((currentPage) => currentPage - 1)}
-              className="rounded-xl border border-border px-4 py-2 text-muted disabled:opacity-50"
-            >
-              {"<"}
-            </button>
-
-            <span className="text-muted">
-              Página {result.page} de {Math.max(result.totalPages, 1)}
-            </span>
-
-            <button
-              type="button"
-              aria-label="Próxima página"
-              disabled={page >= Math.max(result.totalPages, 1)}
-              onClick={() => setPage((currentPage) => currentPage + 1)}
-              className="rounded-xl border border-border px-4 py-2 text-muted disabled:opacity-50"
-            >
-              {">"}
-            </button>
-          </nav>
+          <Pagination
+            label="Paginação de vendedores"
+            page={result.page}
+            totalPages={result.totalPages}
+            onChange={setPage}
+          />
         )}
 
         <div className="ml-auto flex items-center justify-end gap-2">

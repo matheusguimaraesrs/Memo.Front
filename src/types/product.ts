@@ -22,6 +22,7 @@ export interface ProductInput {
 export interface ProductFilters {
   search?: string;
   companyId?: string;
+  line?: string;
 }
 
 export type ProductPagedResponse = PagedResponse<Product>;

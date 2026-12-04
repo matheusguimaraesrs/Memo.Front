@@ -9,7 +9,13 @@ export const productsService = {
     });
     if (filters.search) params.set("search", filters.search);
     if (filters.companyId) params.set("companyId", filters.companyId);
+    if (filters.line) params.set("line", filters.line);
     return api.get<ProductPagedResponse>(`/products?${params}`);
+  },
+
+  getLines(companyId?: string) {
+    const params = new URLSearchParams(companyId ? { companyId } : {});
+    return api.get<string[]>(`/products/lines?${params}`);
   },
 
   async getAllByCompany(companyId: string) {

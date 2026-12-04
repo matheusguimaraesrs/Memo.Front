@@ -255,51 +255,51 @@ export default function PriceTableEditor({ companyId, onDirtyChange }: PriceTabl
           Esta empresa não tem produtos. <Link href="/products" className="text-primary underline">Cadastrar produtos</Link>.
         </p>
       ) : (
-        <DataTable>
-          <thead className="border-b border-border bg-surface-muted">
-            <tr>
-              <th scope="col" className="px-3 py-3">Código</th>
-              <th scope="col" className="min-w-64 px-3 py-3">Produto</th>
-              {draft.tiers.map((tier, index) => (
-                <th key={tier.key} scope="col" className="px-2 py-3">{getColumnLabel(index)}</th>
-              ))}
-              <th scope="col" className="px-2 py-3">Carga fechada</th>
-            </tr>
-          </thead>
+        <div className="space-y-8">
           {[...productsByLine].map(([line, lineProducts]) => (
-            <tbody key={line}>
-              <tr className="border-b border-border">
-                <th scope="colgroup" colSpan={columns.length + 2} className="px-3 py-2 text-left font-semibold">
-                  {line}
-                </th>
-              </tr>
-              {lineProducts.map((product) => (
-                <tr key={product.id} className="border-b border-border last:border-0">
-                  <td className="px-3 py-2">{product.code}</td>
-                  <td className="px-3 py-2">
-                    {product.name}
-                    <span className="block text-xs text-muted">
-                      {product.weightKg > 0 ? formatWeight(product.weightKg) : "Sem peso cadastrado"}
-                    </span>
-                  </td>
-                  {columns.map((column, index) => (
-                    <td key={column} className="px-2 py-2">
-                      <input
-                        aria-label={`${column === FULL_LOAD ? "Carga fechada" : getColumnLabel(index)}: ${product.code} ${product.name}`}
-                        inputMode="decimal"
-                        placeholder="R$"
-                        value={draft.prices[product.id]?.[column] ?? ""}
-                        onChange={(event) => changePrice(product.id, column, event.target.value)}
-                        disabled={saving}
-                        className={`w-24 ${inputClassName}`}
-                      />
-                    </td>
+            <section key={line} aria-label={`Linha ${line}`} className="space-y-2">
+              <h3 className="text-base font-semibold">Linha {line}</h3>
+              <DataTable fixedMinWidth={`${22 + columns.length * 7.5}rem`}>
+                <thead className="border-b border-border bg-surface-muted">
+                  <tr>
+                    <th scope="col" className="w-24 px-3 py-3">Código</th>
+                    <th scope="col" className="px-3 py-3">Produto</th>
+                    {draft.tiers.map((tier, index) => (
+                      <th key={tier.key} scope="col" className="w-30 px-2 py-3">{getColumnLabel(index)}</th>
+                    ))}
+                    <th scope="col" className="w-30 px-2 py-3">Carga fechada</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lineProducts.map((product) => (
+                    <tr key={product.id} className="border-b border-border last:border-0">
+                      <td className="px-3 py-2">{product.code}</td>
+                      <td className="px-3 py-2">
+                        {product.name}
+                        <span className="block text-xs text-muted">
+                          {product.weightKg > 0 ? formatWeight(product.weightKg) : "Sem peso cadastrado"}
+                        </span>
+                      </td>
+                      {columns.map((column, index) => (
+                        <td key={column} className="px-2 py-2">
+                          <input
+                            aria-label={`${column === FULL_LOAD ? "Carga fechada" : getColumnLabel(index)}: ${product.code} ${product.name}`}
+                            inputMode="decimal"
+                            placeholder="R$"
+                            value={draft.prices[product.id]?.[column] ?? ""}
+                            onChange={(event) => changePrice(product.id, column, event.target.value)}
+                            disabled={saving}
+                            className={`w-24 ${inputClassName}`}
+                          />
+                        </td>
+                      ))}
+                    </tr>
                   ))}
-                </tr>
-              ))}
-            </tbody>
+                </tbody>
+              </DataTable>
+            </section>
           ))}
-        </DataTable>
+        </div>
       )}
 
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}

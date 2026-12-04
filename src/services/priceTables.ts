@@ -17,9 +17,10 @@ export const priceTablesService = {
   },
 
   // Sem "apply", o servidor apenas lê o PDF e devolve a prévia.
-  importPdf(companyId: string, file: File, apply = false) {
+  importPdf(companyId: string, file: File, apply = false, excludedCodes: string[] = []) {
     const body = new FormData();
     body.append("file", file);
+    excludedCodes.forEach((code) => body.append("excludedCodes", code));
     return api.upload<PriceTableImport>(`${path(companyId)}/import${apply ? "?apply=true" : ""}`, body);
   },
 

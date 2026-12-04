@@ -5,6 +5,7 @@ import CreateButton from "@/src/components/ui/CreateButton";
 import DataTable from "@/src/components/ui/DataTable";
 import DeleteButton from "@/src/components/ui/DeleteButton";
 import Modal from "@/src/components/ui/Modal";
+import Pagination from "@/src/components/ui/Pagination";
 import UpdateButton from "@/src/components/ui/UpdateButton";
 import { companiesService } from "@/src/services/companies";
 import { productsService } from "@/src/services/products";
@@ -23,6 +24,9 @@ export default function ProductsPage() {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [companyFilter, setCompanyFilter] = useState("");
+  const [lineFilter, setLineFilter] = useState("");
+  const [lines, setLines] = useState<string[]>([]);
+  const [linesError, setLinesError] = useState<string | null>(null);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
@@ -56,6 +60,7 @@ export default function ProductsPage() {
         const response = await productsService.getAll(page, pageSize, {
           search,
           companyId: companyFilter,
+          line: lineFilter,
         });
         if (!cancelled) setResult(response);
       } catch (loadError: unknown) {
@@ -69,7 +74,29 @@ export default function ProductsPage() {
 
     void loadProducts();
     return () => { cancelled = true; };
-  }, [page, pageSize, search, companyFilter, refreshKey]);
+  }, [page, pageSize, search, companyFilter, lineFilter, refreshKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadLines() {
+      try {
+        const response = await productsService.getLines(companyFilter);
+        if (cancelled) return;
+        setLines(response);
+        setLinesError(null);
+        // A linha escolhida pode deixar de existir ao trocar a empresa ou alterar produtos.
+        setLineFilter((current) => (response.includes(current) ? current : ""));
+      } catch (loadError: unknown) {
+        if (!cancelled) {
+          setLinesError(loadError instanceof Error ? loadError.message : "Não foi possível carregar linhas.");
+        }
+      }
+    }
+
+    void loadLines();
+    return () => { cancelled = true; };
+  }, [companyFilter, refreshKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -137,8 +164,6 @@ export default function ProductsPage() {
 
   const companyNames = new Map(companies.map((company) => [company.id, company.name]));
 
-  const lines = [...new Set(result?.items.map((product) => product.line) ?? [])];
-
   return (
     <section aria-label="Produtos" className="mx-auto w-full max-w-7xl">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
@@ -159,6 +184,7 @@ export default function ProductsPage() {
             value={companyFilter}
             onChange={(event) => {
               setCompanyFilter(event.target.value);
+              setLineFilter("");
               setPage(1);
             }}
             disabled={companiesLoading || Boolean(companiesError)}
@@ -169,6 +195,19 @@ export default function ProductsPage() {
               <option key={company.id} value={company.id}>{company.name}</option>
             ))}
           </select>
+          <select
+            aria-label="Filtrar por linha"
+            value={lineFilter}
+            onChange={(event) => {
+              setLineFilter(event.target.value);
+              setPage(1);
+            }}
+            disabled={Boolean(linesError)}
+            className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground outline-none focus:border-primary disabled:opacity-50 sm:w-52"
+          >
+            <option value="">Todas as linhas</option>
+            {lines.map((line) => <option key={line} value={line}>{line}</option>)}
+          </select>
         </div>
       </div>
 
@@ -176,10 +215,14 @@ export default function ProductsPage() {
         <p role="alert" className="mb-4 text-red-600">Erro ao carregar empresas: {companiesError}</p>
       )}
 
+      {linesError && (
+        <p role="alert" className="mb-4 text-red-600">Erro ao carregar linhas: {linesError}</p>
+      )}
+
       {loading && <p role="status">Carregando produtos...</p>}
       {error && <p role="alert" className="text-red-600">Erro ao carregar produtos: {error}</p>}
       {!loading && !error && result?.items.length === 0 && (
-        <p>{search || companyFilter ? "Nenhum produto encontrado para os filtros aplicados." : "Nenhum produto cadastrado."}</p>
+        <p>{search || companyFilter || lineFilter ? "Nenhum produto encontrado para os filtros aplicados." : "Nenhum produto cadastrado."}</p>
       )}
 
       {!loading && !error && result && result.items.length > 0 && (
@@ -233,27 +276,12 @@ export default function ProductsPage() {
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
         {!loading && !error && result && (
-          <nav aria-label="Paginação de produtos" className="flex items-center justify-start gap-3 text-sm text-muted">
-            <button
-              type="button"
-              aria-label="Página anterior"
-              disabled={page <= 1}
-              onClick={() => setPage((currentPage) => currentPage - 1)}
-              className="rounded-xl border border-border px-4 py-2 text-muted disabled:opacity-50"
-            >
-              {"<"}
-            </button>
-            <span className="text-muted">Página {result.page} de {Math.max(result.totalPages, 1)}</span>
-            <button
-              type="button"
-              aria-label="Próxima página"
-              disabled={page >= Math.max(result.totalPages, 1)}
-              onClick={() => setPage((currentPage) => currentPage + 1)}
-              className="rounded-xl border border-border px-4 py-2 text-muted disabled:opacity-50"
-            >
-              {">"}
-            </button>
-          </nav>
+          <Pagination
+            label="Paginação de produtos"
+            page={result.page}
+            totalPages={result.totalPages}
+            onChange={setPage}
+          />
         )}
 
         <div className="ml-auto flex items-center justify-end gap-2">
