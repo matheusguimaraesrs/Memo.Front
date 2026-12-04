@@ -16,6 +16,8 @@ export class ApiError extends Error {
 }
 
 const API_BASE_URL = "/api";
+// Disparado após qualquer alteração salva, para quem precisa recarregar dados.
+export const DATA_CHANGED_EVENT = "memo-data-changed";
 const inFlightGetRequests = new Map<string, Promise<unknown>>();
 
 export function getFieldValidationErrors(
@@ -80,6 +82,10 @@ async function request<T>(path:string, init?:RequestInit) : Promise<T> {
     if (!response.ok) {
         const errorDetails = await getErrorDetails(response);
         throw new ApiError(response.status, errorDetails.message, errorDetails.validationErrors);
+    }
+
+    if (init?.method !== "GET") {
+        window.dispatchEvent(new Event(DATA_CHANGED_EVENT));
     }
 
     if (response.status === 204) {
