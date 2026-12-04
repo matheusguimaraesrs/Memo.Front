@@ -13,6 +13,7 @@ import type { Product, ProductInput, ProductPagedResponse } from "@/src/types/pr
 import ProductForm from "./ProductForm";
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
+const SEARCH_DELAY_MS = 300;
 const currencyFormatter = new Intl.NumberFormat("pt-BR", {
   style: "currency",
   currency: "BRL",
@@ -22,6 +23,9 @@ export default function ProductsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(10);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [companyFilter, setCompanyFilter] = useState("");
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
@@ -35,13 +39,27 @@ export default function ProductsPage() {
   const [companiesError, setCompaniesError] = useState<string | null>(null);
 
   useEffect(() => {
+    const nextSearch = searchInput.trim();
+    if (nextSearch === search) return;
+
+    const timer = setTimeout(() => {
+      setSearch(nextSearch);
+      setPage(1);
+    }, SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [searchInput, search]);
+
+  useEffect(() => {
     let cancelled = false;
 
     async function loadProducts() {
       setLoading(true);
       setError(null);
       try {
-        const response = await productsService.getAll(page, pageSize);
+        const response = await productsService.getAll(page, pageSize, {
+          search,
+          companyId: companyFilter,
+        });
         if (!cancelled) setResult(response);
       } catch (loadError: unknown) {
         if (!cancelled) {
@@ -54,7 +72,7 @@ export default function ProductsPage() {
 
     void loadProducts();
     return () => { cancelled = true; };
-  }, [page, pageSize, refreshKey]);
+  }, [page, pageSize, search, companyFilter, refreshKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -120,17 +138,67 @@ export default function ProductsPage() {
     setDeletingProduct(product);
   }
 
+  function clearFilters() {
+    setSearchInput("");
+    setSearch("");
+    setCompanyFilter("");
+    setPage(1);
+  }
+
   const companyNames = new Map(companies.map((company) => [company.id, company.name]));
+  const hasActiveFilters = searchInput !== "" || companyFilter !== "";
 
   return (
     <section aria-label="Produtos" className="mx-auto w-full max-w-7xl">
-      <div className="mb-6 flex items-center justify-between gap-4">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <CreateButton onClick={() => setCreateModalOpen(true)}>Novo produto</CreateButton>
+
+        <div role="search" className="flex flex-1 flex-wrap items-center justify-end gap-3">
+          <input
+            type="search"
+            aria-label="Pesquisar produtos"
+            placeholder="Pesquisar por nome ou descrição"
+            maxLength={100}
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted focus:border-primary sm:w-72"
+          />
+          <select
+            aria-label="Filtrar por empresa"
+            value={companyFilter}
+            onChange={(event) => {
+              setCompanyFilter(event.target.value);
+              setPage(1);
+            }}
+            disabled={companiesLoading || Boolean(companiesError)}
+            className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground outline-none focus:border-primary disabled:opacity-50 sm:w-56"
+          >
+            <option value="">{companiesLoading ? "Carregando empresas..." : "Todas as empresas"}</option>
+            {companies.map((company) => (
+              <option key={company.id} value={company.id}>{company.name}</option>
+            ))}
+          </select>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="rounded-xl border border-border px-3 py-2 text-sm hover:bg-surface-muted"
+            >
+              Limpar filtros
+            </button>
+          )}
+        </div>
       </div>
+
+      {companiesError && (
+        <p role="alert" className="mb-4 text-red-600">Erro ao carregar empresas: {companiesError}</p>
+      )}
 
       {loading && <p role="status">Carregando produtos...</p>}
       {error && <p role="alert" className="text-red-600">Erro ao carregar produtos: {error}</p>}
-      {!loading && !error && result?.items.length === 0 && <p>Nenhum produto cadastrado.</p>}
+      {!loading && !error && result?.items.length === 0 && (
+        <p>{search || companyFilter ? "Nenhum produto encontrado para os filtros aplicados." : "Nenhum produto cadastrado."}</p>
+      )}
 
       {!loading && !error && result && result.items.length > 0 && (
         <>

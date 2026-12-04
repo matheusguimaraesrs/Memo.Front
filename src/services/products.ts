@@ -1,12 +1,14 @@
-import type { Product, ProductInput, ProductPagedResponse } from "../types/product";
+import type { Product, ProductFilters, ProductInput, ProductPagedResponse } from "../types/product";
 import { api } from "./api";
 
 export const productsService = {
-  getAll(page = 1, pageSize = 10) {
+  getAll(page = 1, pageSize = 10, filters: ProductFilters = {}) {
     const params = new URLSearchParams({
       page: String(page),
       pageSize: String(pageSize),
     });
+    if (filters.search) params.set("search", filters.search);
+    if (filters.companyId) params.set("companyId", filters.companyId);
     return api.get<ProductPagedResponse>(`/products?${params}`);
   },
 

@@ -15,4 +15,9 @@ export interface ProductInput {
   companyId: string | null;
 }
 
+export interface ProductFilters {
+  search?: string;
+  companyId?: string;
+}
+
 export type ProductPagedResponse = PagedResponse<Product>;
