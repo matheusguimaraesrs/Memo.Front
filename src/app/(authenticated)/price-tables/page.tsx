@@ -1,0 +1,71 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { companiesService } from "@/src/services/companies";
+import type { Company } from "@/src/types/company";
+import PriceTableEditor from "./PriceTableEditor";
+
+export default function PriceTablesPage() {
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [companiesLoading, setCompaniesLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [companyId, setCompanyId] = useState("");
+  const [dirty, setDirty] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadCompanies() {
+      try {
+        const response = await companiesService.getAllItems();
+        if (!cancelled) setCompanies(response);
+      } catch (loadError: unknown) {
+        if (!cancelled) {
+          setError(loadError instanceof Error ? loadError.message : "Não foi possível carregar empresas.");
+        }
+      } finally {
+        if (!cancelled) setCompaniesLoading(false);
+      }
+    }
+
+    void loadCompanies();
+    return () => { cancelled = true; };
+  }, []);
+
+  // Evita perder preços digitados ao fechar ou recarregar a página.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  function selectCompany(nextCompanyId: string) {
+    if (dirty && !window.confirm("Descartar as alterações não salvas?")) return;
+    setDirty(false);
+    setCompanyId(nextCompanyId);
+  }
+
+  return (
+    <section aria-label="Tabelas de preço" className="mx-auto w-full max-w-7xl space-y-6">
+      <select
+        aria-label="Empresa"
+        value={companyId}
+        onChange={(event) => selectCompany(event.target.value)}
+        disabled={companiesLoading || Boolean(error)}
+        className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground outline-none focus:border-primary disabled:opacity-50 sm:w-72"
+      >
+        <option value="">{companiesLoading ? "Carregando empresas..." : "Selecione uma empresa"}</option>
+        {companies.map((company) => (
+          <option key={company.id} value={company.id}>{company.name}</option>
+        ))}
+      </select>
+
+      {error && <p role="alert" className="text-red-600">Erro ao carregar empresas: {error}</p>}
+      {!companyId && !error && (
+        <p className="text-muted">Escolha uma empresa para ver ou editar a tabela de preços.</p>
+      )}
+      {companyId && <PriceTableEditor key={companyId} companyId={companyId} onDirtyChange={setDirty} />}
+    </section>
+  );
+}

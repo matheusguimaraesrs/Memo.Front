@@ -12,6 +12,16 @@ export const productsService = {
     return api.get<ProductPagedResponse>(`/products?${params}`);
   },
 
+  async getAllByCompany(companyId: string) {
+    const firstPage = await this.getAll(1, 100, { companyId });
+    const remainingPages = await Promise.all(
+      Array.from({ length: Math.max(firstPage.totalPages - 1, 0) }, (_, index) =>
+        this.getAll(index + 2, 100, { companyId }),
+      ),
+    );
+    return [...firstPage.items, ...remainingPages.flatMap((page) => page.items)];
+  },
+
   getById(id: string) {
     return api.get<Product>(`/products/${encodeURIComponent(id)}`);
   },

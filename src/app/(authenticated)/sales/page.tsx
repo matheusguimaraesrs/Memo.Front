@@ -21,6 +21,7 @@ import type { Product } from "@/src/types/product";
 import type { Sale, SaleInput, SalePagedResponse } from "@/src/types/sale";
 import type { SaleItem } from "@/src/types/saleItem";
 import type { Seller } from "@/src/types/seller";
+import { formatWeight } from "@/src/utils/pricing";
 import OpenSaleFromUrl from "./OpenSaleFromUrl";
 import SaleForm from "./SaleForm";
 
@@ -345,7 +346,6 @@ export default function SalesPage() {
   const customerNames = new Map(customers.map(({ id, name }) => [id, name]));
   const companyNames = new Map(companies.map(({ id, name }) => [id, name]));
   const sellerNames = new Map(sellers.map(({ id, name }) => [id, name]));
-  const productNames = new Map(products.map(({ id, name }) => [id, name]));
   const viewingCashDueDate =
     viewingInstallments?.find(({ installmentNumber }) => installmentNumber === 1)?.dueDate ??
     viewingSale?.cashDueDate ??
@@ -575,6 +575,13 @@ export default function SalesPage() {
                 <dt className="text-muted">Vendedor</dt>
                 <dd>{sellerNames.get(viewingSale.sellerId) ?? "Vendedor não disponível"}</dd>
               </div>
+              <div>
+                <dt className="text-muted">Peso total</dt>
+                <dd>
+                  {formatWeight(viewingSale.totalWeightKg)}
+                  {viewingSale.isFullLoad ? " · Carga fechada" : ""}
+                </dd>
+              </div>
             </dl>
 
             <section className="space-y-3 border-t border-border pt-4">
@@ -645,10 +652,11 @@ export default function SalesPage() {
                     >
                       <div className="min-w-0">
                         <p className="truncate font-medium">
-                          {productNames.get(item.productId) ?? "Produto não disponível"}
+                          {item.productCode} · {item.productName}
                         </p>
                         <p className="text-xs text-muted">
                           {item.quantity} × {currencyFormatter.format(item.unitPrice)}
+                          {item.unitWeightKg > 0 && ` · ${formatWeight(item.quantity * item.unitWeightKg)}`}
                         </p>
                       </div>
                       <strong className="whitespace-nowrap">

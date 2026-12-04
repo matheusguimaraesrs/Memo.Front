@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { Company } from "@/src/types/company";
 import type { Customer } from "@/src/types/customer";
 import type { Product } from "@/src/types/product";
@@ -8,6 +9,9 @@ import type { Sale, SaleInput, SaleType } from "@/src/types/sale";
 import type { SaleItem } from "@/src/types/saleItem";
 import type { Seller } from "@/src/types/seller";
 import type { Installment } from "@/src/types/installment";
+import type { PriceTable } from "@/src/types/priceTable";
+import { priceTablesService } from "@/src/services/priceTables";
+import { formatWeight, getAppliedTierLabel, getUnitPrice } from "@/src/utils/pricing";
 import FieldError from "@/src/components/ui/FieldError";
 import {
   ApiError,
@@ -129,6 +133,12 @@ export default function SaleForm({
   const invoiceBillingDate = sale?.invoice?.billingDate.slice(0, 10) ?? saleDate;
   const [typeSale, setTypeSale] = useState<SaleType>(sale?.typeSale ?? "SALE");
   const [invoiceNumber, setInvoiceNumber] = useState(sale?.invoice?.invoiceNumber ?? "");
+  const [isFullLoad, setIsFullLoad] = useState(sale?.isFullLoad ?? false);
+  const [loadedPrices, setLoadedPrices] = useState<{
+    companyId: string;
+    table: PriceTable | null;
+    error: string | null;
+  } | null>(null);
   const [selectedProductId, setSelectedProductId] = useState("");
   const [selectedQuantity, setSelectedQuantity] = useState("1");
   const [items, setItems] = useState<SaleItemDraft[]>(
@@ -141,6 +151,29 @@ export default function SaleForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
+
+  useEffect(() => {
+    if (!companyId) return;
+    let cancelled = false;
+
+    async function loadPriceTable() {
+      try {
+        const table = await priceTablesService.getByCompany(companyId);
+        if (!cancelled) setLoadedPrices({ companyId, table, error: null });
+      } catch (loadError: unknown) {
+        if (!cancelled) {
+          setLoadedPrices({
+            companyId,
+            table: null,
+            error: loadError instanceof Error ? loadError.message : "Não foi possível carregar os preços.",
+          });
+        }
+      }
+    }
+
+    void loadPriceTable();
+    return () => { cancelled = true; };
+  }, [companyId]);
 
   const customerErrors = getFieldValidationErrors(fieldErrors, "CustomerId");
   const companyErrors = getFieldValidationErrors(fieldErrors, "CompanyId");
@@ -156,24 +189,59 @@ export default function SaleForm({
   const maximumDate = toLocalDate(new Date());
   const productById = new Map(products.map((product) => [product.id, product]));
   const selectedCompany = companies.find((company) => company.id === companyId);
-  const availableProducts = products.filter((product) =>
-    product.companyId === companyId &&
+  const prices = loadedPrices?.companyId === companyId ? loadedPrices : null;
+  const pricesLoading = Boolean(companyId) && prices === null;
+  const priceTable = prices?.table ?? null;
+
+  // Itens que já estavam na venda usam os dados gravados nela; os novos usam a tabela atual.
+  function getItemData(productId: string) {
+    const recorded = sale && sale.companyId === companyId
+      ? sale.items.find((item) => item.productId === productId)
+      : undefined;
+    if (recorded) return recorded;
+
+    const product = productById.get(productId);
+    const price = priceTable?.items.find((item) => item.productId === productId);
+    if (!product || !price || product.weightKg <= 0) return null;
+    return {
+      productCode: product.code,
+      productLine: product.line,
+      productName: product.name,
+      unitWeightKg: product.weightKg,
+      tierStartsKg: priceTable!.tierStartsKg,
+      tierPrices: price.tierPrices,
+      fullLoadPrice: price.fullLoadPrice,
+    };
+  }
+
+  const companyProducts = products.filter((product) => product.companyId === companyId);
+  const availableProducts = companyProducts.filter((product) =>
+    getItemData(product.id) !== null &&
     !items.some((item) => item.productId === product.id),
   );
-
-  function getUnitPrice(productId: string) {
-    const historicalItem = sale?.items.find((item) => item.productId === productId);
-    return historicalItem?.unitPrice ?? productById.get(productId)?.unitPrice ?? 0;
-  }
+  const unavailableCount = companyProducts.filter((product) => getItemData(product.id) === null).length;
+  const availableByLine = Map.groupBy(availableProducts, (product) => product.line);
 
   function getQuantity(quantity: string) {
     const parsedQuantity = Number(quantity);
     return Number.isInteger(parsedQuantity) && parsedQuantity > 0 ? parsedQuantity : 0;
   }
 
+  // Soma em gramas para o peso não sofrer arredondamento de ponto flutuante no limite das faixas.
+  const totalWeightKg = items.reduce(
+    (total, item) =>
+      total + getQuantity(item.quantity) * Math.round((getItemData(item.productId)?.unitWeightKg ?? 0) * 1000),
+    0,
+  ) / 1000;
+
+  function getItemUnitPrice(productId: string) {
+    const data = getItemData(productId);
+    return data ? getUnitPrice(data, totalWeightKg, isFullLoad) : 0;
+  }
+
   function getItemSubtotal(item: SaleItemDraft) {
     if (typeSale === "FREE_SAMPLE") return 0;
-    return getQuantity(item.quantity) * getUnitPrice(item.productId);
+    return Math.round(getQuantity(item.quantity) * getItemUnitPrice(item.productId) * 100) / 100;
   }
 
   const amount = items.reduce((total, item) => total + getItemSubtotal(item), 0);
@@ -281,6 +349,14 @@ export default function SaleForm({
     }
     if (items.some((item) => !item.productId || getQuantity(item.quantity) === 0)) {
       setError("Selecione um produto e informe uma quantidade inteira maior que zero em cada item.");
+      return;
+    }
+    if (pricesLoading) {
+      setError("Aguarde o carregamento da tabela de preços.");
+      return;
+    }
+    if (items.some((item) => getItemData(item.productId) === null)) {
+      setError("Há produtos sem preço ou peso cadastrado. Remova-os ou complete o cadastro.");
       return;
     }
 
@@ -403,6 +479,7 @@ export default function SaleForm({
         sellerId,
         saleDate: parsedSaleDate.toISOString(),
         typeSale,
+        isFullLoad,
         isInstallmentPayment: installmentPaymentSelected && typeSale === "SALE",
         installmentCount: typeSale === "SALE" && installmentPaymentSelected
           ? parsedInstallmentCount
@@ -642,11 +719,25 @@ export default function SaleForm({
         {!companyId && (
           <p className="text-sm text-muted">Selecione uma empresa antes de adicionar produtos.</p>
         )}
-        {companyId && products.filter((product) => product.companyId === companyId).length === 0 && (
+        {pricesLoading && <p role="status" className="text-sm text-muted">Carregando tabela de preços...</p>}
+        {prices?.error && (
+          <p role="alert" className="text-sm text-red-600">Erro ao carregar preços: {prices.error}</p>
+        )}
+        {companyId && !referencesLoading && companyProducts.length === 0 && (
           <p className="text-sm text-muted">Não há produtos cadastrados para esta empresa.</p>
         )}
-
-        {companyId && products.some((product) => product.companyId === companyId) && availableProducts.length === 0 && (
+        {prices && !prices.error && !priceTable && (
+          <p className="text-sm text-muted">
+            Esta empresa não possui tabela de preços.{" "}
+            <Link href="/price-tables" className="text-primary underline">Cadastrar tabela</Link>.
+          </p>
+        )}
+        {priceTable && unavailableCount > 0 && (
+          <p className="text-sm text-muted">
+            {unavailableCount} {unavailableCount === 1 ? "produto está" : "produtos estão"} sem preço ou peso cadastrado.
+          </p>
+        )}
+        {companyId && availableProducts.length === 0 && items.length > 0 && unavailableCount === 0 && (
           <p className="text-sm text-muted">Todos os produtos desta empresa já foram adicionados.</p>
         )}
 
@@ -665,8 +756,14 @@ export default function SaleForm({
               <option value="">
                 {referencesLoading ? "Carregando produtos..." : "Selecione um produto"}
               </option>
-              {availableProducts.map((product) => (
-                <option key={product.id} value={product.id}>{product.name}</option>
+              {[...availableByLine].map(([line, lineProducts]) => (
+                <optgroup key={line} label={line}>
+                  {lineProducts.map((product) => (
+                    <option key={product.id} value={product.id}>
+                      {product.code} · {product.name} ({formatWeight(product.weightKg)})
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>
@@ -706,7 +803,8 @@ export default function SaleForm({
         ) : (
           <ul aria-label="Produtos adicionados" className="max-h-64 space-y-2 overflow-y-auto pr-2">
             {items.map((item, index) => {
-              const product = productById.get(item.productId);
+              const data = getItemData(item.productId);
+              const productName = data?.productName ?? productById.get(item.productId)?.name;
               const productErrors = getIndexedFieldErrors(fieldErrors, index, "ProductId");
               const quantityErrors = getIndexedFieldErrors(fieldErrors, index, "Quantity");
               const subtotal = getItemSubtotal(item);
@@ -718,11 +816,17 @@ export default function SaleForm({
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">
-                      {product?.name ?? "Produto indisponível"}
+                      {data ? `${data.productCode} · ` : ""}{productName ?? "Produto indisponível"}
                     </p>
                     <p className="text-xs text-muted">
-                      Unitário {currencyFormatter.format(getUnitPrice(item.productId))}
-                      {" · "}Subtotal {currencyFormatter.format(subtotal)}
+                      {data ? (
+                        <>
+                          Unitário {currencyFormatter.format(getItemUnitPrice(item.productId))}
+                          {" · "}{getAppliedTierLabel(data, totalWeightKg, isFullLoad)}
+                          {" · "}{formatWeight(getQuantity(item.quantity) * data.unitWeightKg)}
+                          {" · "}Subtotal {currencyFormatter.format(subtotal)}
+                        </>
+                      ) : pricesLoading ? "Carregando preço..." : "Sem preço ou peso cadastrado"}
                     </p>
                     <FieldError
                       id={`sale-product-${item.key}-errors`}
@@ -732,7 +836,7 @@ export default function SaleForm({
 
                   <div className="space-y-1">
                     <label htmlFor={`sale-quantity-${item.key}`} className="sr-only">
-                      Quantidade de {product?.name ?? "produto"}
+                      Quantidade de {productName ?? "produto"}
                     </label>
                     <input
                       id={`sale-quantity-${item.key}`}
@@ -741,7 +845,7 @@ export default function SaleForm({
                       step="1"
                       required
                       value={item.quantity}
-                      aria-label={`Quantidade de ${product?.name ?? "produto"}`}
+                      aria-label={`Quantidade de ${productName ?? "produto"}`}
                       aria-invalid={quantityErrors.length > 0}
                       aria-describedby={quantityErrors.length > 0 ? `sale-quantity-${item.key}-errors` : undefined}
                       onChange={(event) => updateItem(index, { quantity: event.target.value })}
@@ -756,7 +860,7 @@ export default function SaleForm({
 
                   <button
                     type="button"
-                    aria-label={`Remover ${product?.name ?? "produto"}`}
+                    aria-label={`Remover ${productName ?? "produto"}`}
                     title="Remover produto"
                     onClick={() => removeItem(index)}
                     disabled={saving}
@@ -776,7 +880,22 @@ export default function SaleForm({
           </p>
         )}
 
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={isFullLoad}
+            onChange={(event) => setIsFullLoad(event.target.checked)}
+            disabled={saving}
+            className="size-4 accent-primary"
+          />
+          Carga fechada
+        </label>
+
         <div className="space-y-2 rounded-xl bg-surface-muted p-4 text-sm">
+          <div className="flex justify-between gap-4 text-muted">
+            <span>Peso total do pedido</span>
+            <span>{formatWeight(totalWeightKg)}</span>
+          </div>
           <div className="flex justify-between gap-4">
             <span>Total da venda</span>
             <strong>{currencyFormatter.format(amount)}</strong>

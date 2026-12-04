@@ -2,16 +2,20 @@ import type { PagedResponse } from "./pagination";
 
 export interface Product {
   id: string;
+  code: string;
+  line: string;
   name: string;
   description: string | null;
-  unitPrice: number;
+  weightKg: number;
   companyId: string;
 }
 
 export interface ProductInput {
+  code: string;
+  line: string;
   name: string;
   description: string | null;
-  unitPrice: number;
+  weightKg: number;
   companyId: string | null;
 }
 

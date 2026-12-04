@@ -3,6 +3,7 @@ export const navigationItems = [
   { href: "/sales", label: "Vendas", icon: "sales" },
   { href: "/customers", label: "Clientes", icon: "users" },
   { href: "/products", label: "Produtos", icon: "package" },
+  { href: "/price-tables", label: "Tabelas de preço", icon: "tag" },
   { href: "/companies", label: "Empresas", icon: "building" },
   { href: "/sellers", label: "Vendedores", icon: "seller" },
 ] as const;

@@ -10,14 +10,11 @@ import { companiesService } from "@/src/services/companies";
 import { productsService } from "@/src/services/products";
 import type { Company } from "@/src/types/company";
 import type { Product, ProductInput, ProductPagedResponse } from "@/src/types/product";
+import { formatWeight } from "@/src/utils/pricing";
 import ProductForm from "./ProductForm";
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
 const SEARCH_DELAY_MS = 300;
-const currencyFormatter = new Intl.NumberFormat("pt-BR", {
-  style: "currency",
-  currency: "BRL",
-});
 
 export default function ProductsPage() {
   const [page, setPage] = useState(1);
@@ -140,6 +137,8 @@ export default function ProductsPage() {
 
   const companyNames = new Map(companies.map((company) => [company.id, company.name]));
 
+  const lines = [...new Set(result?.items.map((product) => product.line) ?? [])];
+
   return (
     <section aria-label="Produtos" className="mx-auto w-full max-w-7xl">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
@@ -149,7 +148,7 @@ export default function ProductsPage() {
           <input
             type="search"
             aria-label="Pesquisar produtos"
-            placeholder="Pesquisar por nome ou descrição"
+            placeholder="Pesquisar por código, linha ou nome"
             maxLength={100}
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
@@ -188,9 +187,10 @@ export default function ProductsPage() {
           <DataTable>
               <thead className="border-b border-border bg-surface-muted">
                 <tr>
-                  <th scope="col" className="px-4 py-3">Nome</th>
-                  <th scope="col" className="px-4 py-3">Descrição</th>
-                  <th scope="col" className="px-4 py-3">Preço unitário</th>
+                  <th scope="col" className="px-4 py-3">Código</th>
+                  <th scope="col" className="px-4 py-3">Linha</th>
+                  <th scope="col" className="px-4 py-3">Produto</th>
+                  <th scope="col" className="px-4 py-3">Peso</th>
                   <th scope="col" className="px-4 py-3">Empresa</th>
                   <th scope="col" className="px-4 py-3 text-right">Ações</th>
                 </tr>
@@ -198,9 +198,17 @@ export default function ProductsPage() {
               <tbody>
                 {result.items.map((product) => (
                   <tr key={product.id} className="border-b border-border last:border-0">
-                    <td className="px-4 py-3">{product.name}</td>
-                    <td className="px-4 py-3">{product.description || "—"}</td>
-                    <td className="px-4 py-3">{currencyFormatter.format(product.unitPrice)}</td>
+                    <td className="px-4 py-3">{product.code}</td>
+                    <td className="px-4 py-3">{product.line}</td>
+                    <td className="px-4 py-3">
+                      {product.name}
+                      {product.description && <span className="block text-xs text-muted">{product.description}</span>}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      {product.weightKg > 0
+                        ? formatWeight(product.weightKg)
+                        : <span className="text-red-500">Sem peso</span>}
+                    </td>
                     <td className="px-4 py-3">
                       {companyNames.get(product.companyId) ?? "Empresa não disponível"}
                     </td>
@@ -268,6 +276,7 @@ export default function ProductsPage() {
         {createModalOpen && (
           <ProductForm
             key="create"
+            lines={lines}
             companies={companies}
             companiesLoading={companiesLoading}
             companiesError={companiesError}
@@ -281,6 +290,7 @@ export default function ProductsPage() {
           <ProductForm
             key={editingProduct.id}
             product={editingProduct}
+            lines={lines}
             companies={companies}
             companiesLoading={companiesLoading}
             companiesError={companiesError}

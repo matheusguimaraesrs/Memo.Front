@@ -27,6 +27,8 @@ export interface Sale {
   isOverdue: boolean;
   isPartiallyPaid: boolean;
   isPaid: boolean;
+  isFullLoad: boolean;
+  totalWeightKg: number;
 }
 
 export interface SaleInput {
@@ -36,6 +38,7 @@ export interface SaleInput {
   saleDate: string;
   typeSale: SaleType;
   items: SaleItemInput[];
+  isFullLoad: boolean;
   isInstallmentPayment?: boolean;
   installmentCount?: number;
   firstInstallmentDueDate?: string;
