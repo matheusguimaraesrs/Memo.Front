@@ -150,6 +150,83 @@ function buildChartBuckets(
   return buckets;
 }
 
+const percentFormatter = new Intl.NumberFormat("pt-BR", {
+  style: "percent",
+  maximumFractionDigits: 1,
+});
+
+function getTotal(entries: SaleCashFlowEntry[], date: Date, period: Period) {
+  return buildChartBuckets(entries, date, period)
+    .reduce((total, bucket) => total + bucket.paid + bucket.unpaid, 0);
+}
+
+// Sem valor anterior não existe percentual de crescimento.
+function getRatio(current: number, previous: number) {
+  return previous === 0 ? null : Math.round(((current - previous) / previous) * 1000) / 1000;
+}
+
+// Total do período selecionado contra o período anterior.
+function getGrowth(entries: SaleCashFlowEntry[], referenceDate: Date, period: Period) {
+  const year = referenceDate.getFullYear();
+  const month = referenceDate.getMonth();
+  const day = referenceDate.getDate();
+  const previous = {
+    year: { date: new Date(year - 1, 0, 1), description: `vs. ${year - 1}` },
+    month: { date: new Date(year, month - 1, 1), description: "vs. mês anterior" },
+    week: { date: new Date(year, month, day - 7), description: "vs. semana anterior" },
+    day: { date: new Date(year, month, day - 1), description: "vs. ontem" },
+  }[period];
+
+  const ratio = getRatio(
+    getTotal(entries, referenceDate, period),
+    getTotal(entries, previous.date, period),
+  );
+  return ratio === null ? null : { ratio, description: previous.description };
+}
+
+// Um ponto do gráfico contra o anterior: mês a mês na visão anual, dia a dia nas demais.
+function getPointGrowth(
+  entries: SaleCashFlowEntry[],
+  bucket: ChartBucket,
+  period: Period,
+  series: "paid" | "unpaid",
+) {
+  const { date } = bucket;
+  const previousDate = period === "year"
+    ? new Date(date.getFullYear(), date.getMonth() - 1, 1)
+    : new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1);
+  const bucketPeriod: Period = period === "year" ? "month" : "day";
+  const previous = buildChartBuckets(entries, previousDate, bucketPeriod)
+    .reduce((total, item) => total + item[series], 0);
+
+  return getRatio(bucket[series], previous);
+}
+
+function formatRatio(ratio: number) {
+  const arrow = ratio > 0 ? "▲ " : ratio < 0 ? "▼ " : "";
+  return `${arrow}${percentFormatter.format(Math.abs(ratio))}`;
+}
+
+function GrowthBadge({ ratio, description }: { ratio: number; description: string }) {
+  const style = ratio > 0
+    ? "bg-emerald-500/10 text-emerald-500"
+    : ratio < 0
+      ? "bg-red-500/10 text-red-500"
+      : "bg-surface-muted text-muted";
+  const label = ratio > 0 ? "Alta de" : ratio < 0 ? "Queda de" : "Estável:";
+
+  return (
+    <span className="flex items-center gap-2">
+      <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${style}`}>
+        {ratio !== 0 && <span aria-hidden="true" className="text-[9px]">{ratio > 0 ? "▲" : "▼"}</span>}
+        <span className="sr-only">{label} </span>
+        {percentFormatter.format(Math.abs(ratio))}
+      </span>
+      <span className="text-xs text-muted">{description}</span>
+    </span>
+  );
+}
+
 function getSmoothPath(points: ChartPoint[]) {
   if (points.length === 0) return "";
   const first = points[0];
@@ -238,6 +315,7 @@ export default function SalesDashboard() {
   const totalPaid = buckets.reduce((total, bucket) => total + bucket.paid, 0);
   const totalUnpaid = buckets.reduce((total, bucket) => total + bucket.unpaid, 0);
   const hasData = totalPaid > 0 || totalUnpaid > 0;
+  const growth = referenceDate ? getGrowth(entries, referenceDate, period) : null;
 
   const chartWidth = 920;
   const chartHeight = 320;
@@ -294,6 +372,14 @@ export default function SalesDashboard() {
       : hoveredPoint.point.y + 12
     : 0;
   const tooltipColor = hoveredPoint?.series === "paid" ? "#10b981" : "#3b82f6";
+  const hoveredBucket = hoveredPoint
+    ? buckets[(hoveredPoint.series === "paid" ? paidPoints : unpaidPoints)
+      .findIndex((point) => point.x === hoveredPoint.point.x)]
+    : undefined;
+  const tooltipRatio = hoveredPoint && hoveredBucket
+    ? getPointGrowth(entries, hoveredBucket, period, hoveredPoint.series)
+    : null;
+  const tooltipRatioColor = !tooltipRatio ? "var(--muted)" : tooltipRatio > 0 ? "#10b981" : "#ef4444";
 
   return (
     <section aria-label="Dashboard de vendas" className="mt-8">
@@ -302,12 +388,12 @@ export default function SalesDashboard() {
           <div className="space-y-4">
             <div>
               <p className="text-sm text-muted">Total no período</p>
-              <p className="mt-1 text-3xl font-semibold tracking-tight">
-                {currencyFormatter.format(totalPaid + totalUnpaid)}
-              </p>
-              <p className="mt-1 text-xs text-muted">
-                Pagamentos recebidos e parcelas em aberto · {periodDescription}
-              </p>
+              <div className="mt-1 flex flex-wrap items-center gap-3">
+                <p className="text-3xl font-semibold tracking-tight">
+                  {currencyFormatter.format(totalPaid + totalUnpaid)}
+                </p>
+                {growth && <GrowthBadge {...growth} />}
+              </div>
             </div>
 
             <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs">
@@ -500,6 +586,29 @@ export default function SalesDashboard() {
                       >
                         {hoveredPoint.series === "paid" ? "RECEBIDO" : "EM ABERTO"}
                       </text>
+                      {tooltipRatio !== null && (
+                        <>
+                          <rect
+                            x={tooltipX + tooltipWidth - 72}
+                            y={tooltipY + 10}
+                            width="62"
+                            height="18"
+                            rx="9"
+                            fill={tooltipRatioColor}
+                            fillOpacity="0.12"
+                          />
+                          <text
+                            x={tooltipX + tooltipWidth - 41}
+                            y={tooltipY + 22.5}
+                            textAnchor="middle"
+                            fill={tooltipRatioColor}
+                            fontSize="10"
+                            fontWeight="500"
+                          >
+                            {formatRatio(tooltipRatio)}
+                          </text>
+                        </>
+                      )}
                       <text
                         x={tooltipX + 14}
                         y={tooltipY + 45}
