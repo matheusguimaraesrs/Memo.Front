@@ -3,6 +3,8 @@ export interface SaleCashFlowEntry {
   installmentNumber: number;
   dueDate: string;
   amount: number;
+  /** Parte da comissão da venda que cabe a esta parcela. */
+  commission: number;
   isPaid: boolean;
   paidAt: string | null;
 }
@@ -74,3 +76,10 @@ export interface SalesRankings {
   customers: RevenueShare[];
   products: ProductRanking[];
 }
+
+export type CustomerLocation = {
+  state: string;
+  city: string;
+  neighborhood: string;
+  customers: number;
+};

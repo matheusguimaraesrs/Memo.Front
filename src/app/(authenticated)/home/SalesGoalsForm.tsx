@@ -37,7 +37,7 @@ export default function SalesGoalsForm({ goals, onSaved, onCancel }: SalesGoalsF
   return (
     <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
       <p className="text-sm text-muted">
-        Informe quanto pretende receber por mês. A meta anual é calculada automaticamente (12 meses).
+        Informe quanto pretende receber de comissão por mês. A meta anual é calculada automaticamente (12 meses).
       </p>
       <label className="block text-sm font-medium">
         Meta mensal (R$)

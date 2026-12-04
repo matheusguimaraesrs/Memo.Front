@@ -79,9 +79,9 @@ export default function SalesPerformanceCard() {
               <ChangeBadge current={data.revenue} previous={data.previousRevenue} />
             </dd>
             <dd className="mt-3 text-xs text-muted">
-              {data.previousRevenue > 0
+              Comissão recebida · {data.previousRevenue > 0
                 ? `vs. mesmo período de ${data.year - 1}`
-                : `Nada recebido no mesmo período de ${data.year - 1}`}
+                : `nada no mesmo período de ${data.year - 1}`}
             </dd>
           </div>
           <div>

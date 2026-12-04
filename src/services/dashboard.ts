@@ -1,4 +1,5 @@
 import type {
+  CustomerLocation,
   MonthlySales,
   SaleCashFlowEntry,
   SalesGoals,
@@ -9,6 +10,10 @@ import type {
 import { api } from "./api";
 
 export const dashboardService = {
+  getCustomerLocations() {
+    return api.get<CustomerLocation[]>("/dashboard/customer-locations");
+  },
+
   getSalesPerformance() {
     return api.get<SalesPerformance>("/dashboard/sales-performance");
   },

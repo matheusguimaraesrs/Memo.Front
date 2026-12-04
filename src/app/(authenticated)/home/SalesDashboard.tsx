@@ -5,6 +5,12 @@ import { dashboardService } from "@/src/services/dashboard";
 import type { SaleCashFlowEntry } from "@/src/types/dashboard";
 
 type Period = "year" | "month" | "week" | "day";
+type Metric = "sales" | "commission";
+
+const metrics: { value: Metric; label: string }[] = [
+  { value: "sales", label: "Vendas" },
+  { value: "commission", label: "Comissão" },
+];
 
 interface ChartBucket {
   key: string;
@@ -319,7 +325,8 @@ function getBucketDateLabel(date: Date, period: Period) {
 }
 
 export default function SalesDashboard() {
-  const [entries, setEntries] = useState<SaleCashFlowEntry[]>([]);
+  const [cashFlow, setCashFlow] = useState<SaleCashFlowEntry[]>([]);
+  const [metric, setMetric] = useState<Metric>("sales");
   const [period, setPeriod] = useState<Period>("year");
   const [hoveredPoint, setHoveredPoint] = useState<HoveredPoint | null>(null);
   const [referenceDate, setReferenceDate] = useState<Date | null>(null);
@@ -335,7 +342,7 @@ export default function SalesDashboard() {
       try {
         const cashFlowEntries = await dashboardService.getSalesCashFlow();
         if (active) {
-          setEntries(cashFlowEntries);
+          setCashFlow(cashFlowEntries);
           setReferenceDate(new Date());
         }
       } catch (loadError: unknown) {
@@ -356,6 +363,14 @@ export default function SalesDashboard() {
       active = false;
     };
   }, []);
+
+  // Na aba de comissão o gráfico é o mesmo, somando a comissão no lugar do valor da parcela.
+  const entries = useMemo(
+    () => metric === "commission"
+      ? cashFlow.map((entry) => ({ ...entry, amount: entry.commission }))
+      : cashFlow,
+    [cashFlow, metric],
+  );
 
   const buckets = useMemo(
     () => referenceDate ? buildChartBuckets(entries, referenceDate, period) : [],
@@ -444,8 +459,27 @@ export default function SalesDashboard() {
       <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
         <div className="flex flex-col gap-5 p-5 sm:p-7 lg:flex-row lg:items-start lg:justify-between">
           <div className="space-y-4">
+            <div role="group" aria-label="Valores do gráfico" className="flex gap-5 border-b border-border">
+              {metrics.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={metric === option.value}
+                  onClick={() => { setHoveredPoint(null); setMetric(option.value); }}
+                  className={`-mb-px border-b-2 pb-2 text-sm transition-colors ${
+                    metric === option.value
+                      ? "border-blue-600 font-medium"
+                      : "border-transparent text-muted hover:text-foreground"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
             <div>
-              <p className="text-sm text-muted">Total no período</p>
+              <p className="text-sm text-muted">
+                {metric === "commission" ? "Comissão no período" : "Total no período"}
+              </p>
               <div className="mt-1 flex flex-wrap items-center gap-3">
                 <p className="text-3xl font-semibold tracking-tight">
                   {currencyFormatter.format(totalPaid + totalUnpaid)}
@@ -509,7 +543,7 @@ export default function SalesDashboard() {
                 <svg
                   viewBox={`0 0 ${chartWidth} ${chartHeight}`}
                   role="img"
-                  aria-label={`Gráfico de vendas pagas e parcelas em aberto para ${periodDescription}`}
+                  aria-label={`Gráfico de ${metric === "commission" ? "comissão sobre " : ""}vendas pagas e parcelas em aberto para ${periodDescription}`}
                   className="min-w-[640px] w-full"
                 >
                   <defs>

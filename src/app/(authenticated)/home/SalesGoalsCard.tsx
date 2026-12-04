@@ -220,6 +220,7 @@ export default function SalesGoalsCard() {
             <GoalSummary title={`Meta de ${monthName}`} color={MONTH_COLOR} achieved={goals.monthAchieved} goal={goals.monthGoal} />
             <GoalSummary title="Meta do ano" color={YEAR_COLOR} achieved={goals.yearAchieved} goal={goals.yearGoal} />
           </div>
+          <p className="mt-3 text-center text-xs text-muted">Calculadas sobre a comissão recebida.</p>
           <button
             type="button"
             onClick={() => setEditing(true)}
