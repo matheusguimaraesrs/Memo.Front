@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import CreateButton from "@/src/components/ui/CreateButton";
+import MonthFilter from "@/src/components/ui/MonthFilter";
+import { useMonthFilter } from "@/src/hooks/useMonthFilter";
 import { ordersService } from "@/src/services/orders";
 import type { Order, OrderPagedResponse } from "@/src/types/order";
 import { formatCurrency, formatWeight } from "@/src/utils/pricing";
@@ -19,6 +21,8 @@ type Board = Record<(typeof STAGES)[number], OrderPagedResponse>;
 
 export default function OrdersKanbanPage() {
   const references = useOrderReferences();
+  const period = useMonthFilter();
+  const { range } = period;
   const [board, setBoard] = useState<Board | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -27,12 +31,14 @@ export default function OrdersKanbanPage() {
   const [draggedId, setDraggedId] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!range) return;
+    const selected = range;
     let cancelled = false;
 
     async function load() {
       try {
         const [open, billed] = await Promise.all(
-          STAGES.map((stage) => ordersService.getAll(1, COLUMN_SIZE, stage)),
+          STAGES.map((stage) => ordersService.getAll(1, COLUMN_SIZE, stage, selected)),
         );
         if (!cancelled) {
           setBoard({ OPEN: open, BILLED: billed });
@@ -45,7 +51,7 @@ export default function OrdersKanbanPage() {
 
     void load();
     return () => { cancelled = true; };
-  }, [refreshKey]);
+  }, [range, refreshKey]);
 
   function open(next: OrderAction) {
     setMessage(null);
@@ -128,7 +134,10 @@ export default function OrdersKanbanPage() {
 
   return (
     <section aria-label="Kanban de pedidos" className="mx-auto w-full max-w-7xl space-y-4">
-      <CreateButton onClick={() => open({ type: "create" })}>Novo pedido</CreateButton>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <CreateButton onClick={() => open({ type: "create" })}>Novo pedido</CreateButton>
+        <MonthFilter selected={period.selected} onChange={period.select} loadYears={ordersService.getYears} refreshKey={refreshKey} />
+      </div>
       {message && <p role="status" className="text-sm text-muted">{message}</p>}
       {references.error && <p role="alert" className="text-red-600">Erro ao carregar cadastros: {references.error}</p>}
       {error && <p role="alert" className="text-red-600">Erro ao carregar pedidos: {error}</p>}
@@ -158,10 +167,13 @@ export default function OrdersKanbanPage() {
                 </h2>
                 {column.items.length === 0 && (
                   <p className="px-1 text-sm text-muted">
-                    {stage === "OPEN" ? "Nenhum pedido em aberto." : "Arraste um pedido para cá para faturar."}
+                    {stage === "OPEN" ? "Nenhum pedido em aberto neste mês." : "Arraste um pedido para cá para faturar."}
                   </p>
                 )}
-                <ul className="space-y-3">{column.items.map(renderCard)}</ul>
+                {/* A coluna rola sozinha, para a página não crescer com a quantidade de pedidos. */}
+                <ul className="max-h-[max(20rem,calc(100dvh-19rem))] space-y-3 overflow-y-auto p-0.5 pr-2 [scrollbar-color:var(--muted)_transparent] [scrollbar-width:thin]">
+                  {column.items.map(renderCard)}
+                </ul>
                 {column.totalItems > column.items.length && (
                   <p className="px-1 text-xs text-muted">Mostrando os {column.items.length} mais recentes.</p>
                 )}

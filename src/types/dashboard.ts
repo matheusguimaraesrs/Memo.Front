@@ -24,8 +24,6 @@ export interface SalesPerformance {
 export interface SellerPerformanceEntry {
   id: string;
   name: string | null;
-  commission: number;
-  previousCommission: number;
   sales: number;
   salesAmount: number;
   orders: number;
@@ -34,9 +32,7 @@ export interface SellerPerformanceEntry {
 
 export interface SellerPerformance {
   year: number;
-  /** Nulo quando o período é o ano inteiro. */
-  month: number | null;
-  firstYear: number;
+  month: number;
   sellers: SellerPerformanceEntry[];
 }
 

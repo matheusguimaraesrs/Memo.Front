@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import CreateButton from "@/src/components/ui/CreateButton";
 import DataTable from "@/src/components/ui/DataTable";
+import MonthFilter from "@/src/components/ui/MonthFilter";
 import Pagination from "@/src/components/ui/Pagination";
 import UpdateButton from "@/src/components/ui/UpdateButton";
+import { useMonthFilter } from "@/src/hooks/useMonthFilter";
 import { ordersService } from "@/src/services/orders";
 import type { OrderPagedResponse, OrderStatus } from "@/src/types/order";
 import { formatCurrency, formatWeight } from "@/src/utils/pricing";
@@ -18,6 +20,8 @@ const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
 
 export default function OrdersPage() {
   const references = useOrderReferences();
+  const period = useMonthFilter();
+  const { range } = period;
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(10);
   const [status, setStatus] = useState<OrderStatus | "">("OPEN");
@@ -29,13 +33,15 @@ export default function OrdersPage() {
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!range) return;
+    const selected = range;
     let cancelled = false;
 
     async function load() {
       setLoading(true);
       setError(null);
       try {
-        const response = await ordersService.getAll(page, pageSize, status || undefined);
+        const response = await ordersService.getAll(page, pageSize, status || undefined, selected);
         if (cancelled) return;
         // A última linha da página pode ter mudado de situação.
         if (response.items.length === 0 && page > 1) setPage(page - 1);
@@ -49,7 +55,7 @@ export default function OrdersPage() {
 
     void load();
     return () => { cancelled = true; };
-  }, [page, pageSize, status, refreshKey]);
+  }, [page, pageSize, status, range, refreshKey]);
 
   function open(next: OrderAction) {
     setMessage(null);
@@ -64,25 +70,33 @@ export default function OrdersPage() {
     <section aria-label="Pedidos" className="mx-auto w-full max-w-7xl">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <CreateButton onClick={() => open({ type: "create" })}>Novo pedido</CreateButton>
-        <select
-          aria-label="Filtrar por situação"
-          value={status}
-          onChange={(event) => {
-            setStatus(event.target.value as OrderStatus | "");
-            setPage(1);
-          }}
-          className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground outline-none focus:border-primary sm:w-56"
-        >
-          <option value="">Todas as situações</option>
-          {Object.entries(ORDER_STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
+        <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
+          <MonthFilter
+            selected={period.selected}
+            onChange={(next) => { period.select(next); setPage(1); }}
+            loadYears={ordersService.getYears}
+            refreshKey={refreshKey}
+          />
+          <select
+            aria-label="Filtrar por situação"
+            value={status}
+            onChange={(event) => {
+              setStatus(event.target.value as OrderStatus | "");
+              setPage(1);
+            }}
+            className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground outline-none focus:border-primary sm:w-56"
+          >
+            <option value="">Todas as situações</option>
+            {Object.entries(ORDER_STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </div>
       </div>
 
       {message && <p role="status" className="mb-4 text-sm text-muted">{message}</p>}
       {references.error && <p role="alert" className="mb-4 text-red-600">Erro ao carregar cadastros: {references.error}</p>}
       {loading && <p role="status">Carregando pedidos...</p>}
       {error && <p role="alert" className="text-red-600">Erro ao carregar pedidos: {error}</p>}
-      {!loading && !error && result?.items.length === 0 && <p>Nenhum pedido encontrado.</p>}
+      {!loading && !error && result?.items.length === 0 && <p>Nenhum pedido encontrado neste mês.</p>}
 
       {!loading && !error && result && result.items.length > 0 && (
         <DataTable>

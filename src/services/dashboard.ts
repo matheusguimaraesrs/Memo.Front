@@ -19,11 +19,8 @@ export const dashboardService = {
     return api.get<SalesPerformance>("/dashboard/sales-performance");
   },
 
-  getSellerPerformance(year?: number, month?: number) {
-    const query = new URLSearchParams();
-    if (year) query.set("year", String(year));
-    if (month) query.set("month", String(month));
-    return api.get<SellerPerformance>(`/dashboard/seller-performance?${query}`);
+  getSellerPerformance() {
+    return api.get<SellerPerformance>("/dashboard/seller-performance");
   },
 
   getMonthlySales() {

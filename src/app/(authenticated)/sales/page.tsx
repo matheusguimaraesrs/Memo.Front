@@ -3,10 +3,12 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import CreateButton from "@/src/components/ui/CreateButton";
 import DataTable from "@/src/components/ui/DataTable";
+import MonthFilter from "@/src/components/ui/MonthFilter";
 import DeleteButton from "@/src/components/ui/DeleteButton";
 import Modal from "@/src/components/ui/Modal";
 import Pagination from "@/src/components/ui/Pagination";
 import UpdateButton from "@/src/components/ui/UpdateButton";
+import { useMonthFilter } from "@/src/hooks/useMonthFilter";
 import { companiesService } from "@/src/services/companies";
 import { customersService } from "@/src/services/customers";
 import { installmentsService } from "@/src/services/installments";
@@ -22,6 +24,7 @@ import type { Product } from "@/src/types/product";
 import type { Sale, SaleInput, SalePagedResponse } from "@/src/types/sale";
 import type { SaleItem } from "@/src/types/saleItem";
 import type { Seller } from "@/src/types/seller";
+import { getBusinessToday } from "@/src/utils/dates";
 import { formatWeight } from "@/src/utils/pricing";
 import OpenSaleFromUrl from "./OpenSaleFromUrl";
 import SaleForm from "./SaleForm";
@@ -77,16 +80,6 @@ function areInstallmentsPartiallyPaid(installments: Installment[]) {
     installments.some((installment) => !installment.isPaid);
 }
 
-// Mesma regra do backend: o dia do vencimento segue o horário de Brasília.
-function getBusinessToday() {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Sao_Paulo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
-
 function isInstallmentOverdue(installment: Installment) {
   return !installment.isPaid && installment.dueDate < getBusinessToday();
 }
@@ -96,6 +89,8 @@ function areInstallmentsOverdue(installments: Installment[]) {
 }
 
 export default function SalesPage() {
+  const period = useMonthFilter();
+  const { range } = period;
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(10);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -141,13 +136,20 @@ export default function SalesPage() {
   }
 
   useEffect(() => {
+    if (!range) return;
+    const selected = range;
     let cancelled = false;
 
     async function loadSales() {
       setLoading(true);
       setError(null);
       try {
-        const response = await salesService.getAll(page, pageSize);
+        const response = await salesService.getAll(page, pageSize, selected);
+        // A última linha da página pode ter saído do período.
+        if (!cancelled && response.items.length === 0 && page > 1) {
+          setPage(page - 1);
+          return;
+        }
         if (!cancelled) setResult(response);
       } catch (loadError: unknown) {
         if (!cancelled) {
@@ -160,7 +162,7 @@ export default function SalesPage() {
 
     void loadSales();
     return () => { cancelled = true; };
-  }, [page, pageSize, refreshKey]);
+  }, [page, pageSize, range, refreshKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -382,15 +384,21 @@ export default function SalesPage() {
         <OpenSaleFromUrl onOpen={(sale) => void openSaleDetails(sale)} />
       </Suspense>
 
-      <div className="mb-6 flex items-center justify-between gap-4">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <CreateButton onClick={() => setCreateModalOpen(true)}>Nova venda</CreateButton>
+        <MonthFilter
+          selected={period.selected}
+          onChange={(next) => { period.select(next); setPage(1); }}
+          loadYears={salesService.getYears}
+          refreshKey={refreshKey}
+        />
       </div>
 
       {loading && <p role="status">Carregando vendas...</p>}
       {error && <p role="alert" className="text-red-600">Erro ao carregar vendas: {error}</p>}
       {loadingSaleId && <p role="status">Carregando itens da venda...</p>}
       {editLoadError && <p role="alert" className="text-red-600">{editLoadError}</p>}
-      {!loading && !error && result?.items.length === 0 && <p>Nenhuma venda cadastrada.</p>}
+      {!loading && !error && result?.items.length === 0 && <p>Nenhuma venda neste mês.</p>}
 
       {!loading && !error && result && result.items.length > 0 && (
         <DataTable>
