@@ -3,7 +3,6 @@
 import { useState, type KeyboardEvent, type MouseEvent, type Ref } from "react";
 import type { MapContent, MapShape } from "@/src/types/geography";
 import { formatCount, pluralize } from "./format";
-import { placeLabels, type LabelTarget, type PlacedLabel } from "./placeLabels";
 
 export const MAP_STEPS = 5;
 
@@ -23,47 +22,10 @@ type GeoMapProps = {
   max: number;
   /** Quando informado, as regiões com clientes abrem o próximo nível; as demais ficam bloqueadas. */
   onSelect?: (shape: MapShape) => void;
-  labels: LabelTarget[];
   svgRef: Ref<SVGSVGElement>;
 };
 
-function Callout({ label }: { label: PlacedLabel }) {
-  // A linha para antes do texto: acima dele, abaixo dele ou ao lado.
-  const above = label.textY < label.y;
-  const centered = label.anchor === "middle";
-  const endX = centered ? label.textX : label.textX + (label.anchor === "start" ? -4 : 4);
-  const endY = centered
-    ? above ? label.textY + (label.lines.length - 1) * 17 + 7 : label.textY - 17
-    : label.textY - 4;
-
-  return (
-    <g>
-      <line x1={label.x} y1={label.y} x2={endX} y2={endY} style={{ stroke: "var(--muted)", strokeWidth: 1 }} />
-      <circle cx={label.x} cy={label.y} r={3} style={{ stroke: "var(--surface)", strokeWidth: 1 }} />
-      {label.lines.map((line, index) => (
-        <text
-          key={index}
-          x={label.textX}
-          y={label.textY + index * 17}
-          textAnchor={label.anchor}
-          style={{
-            fill: index === 0 ? "var(--foreground)" : "var(--muted)",
-            fontSize: index === 0 ? 14 : 12,
-            fontWeight: index === 0 ? 600 : 400,
-            stroke: "var(--surface)",
-            strokeWidth: 3,
-            strokeLinejoin: "round",
-            paintOrder: "stroke",
-          }}
-        >
-          {line}
-        </text>
-      ))}
-    </g>
-  );
-}
-
-export default function GeoMap({ content, label, counts, max, onSelect, labels, svgRef }: GeoMapProps) {
+export default function GeoMap({ content, label, counts, max, onSelect, svgRef }: GeoMapProps) {
   const [tooltip, setTooltip] = useState<Tooltip | null>(null);
 
   function showTooltip(shape: MapShape, event: MouseEvent<SVGPathElement>) {
@@ -107,9 +69,6 @@ export default function GeoMap({ content, label, counts, max, onSelect, labels, 
         {content.outlines.map((outline, index) => (
           <path key={index} d={outline} pointerEvents="none" style={{ fill: "none", stroke: "var(--foreground)", strokeWidth: 1.4 }} />
         ))}
-        <g pointerEvents="none" style={{ fill: "var(--foreground)" }}>
-          {placeLabels(labels, content.viewBox).map((placed) => <Callout key={placed.key} label={placed} />)}
-        </g>
       </svg>
 
       {tooltip && (

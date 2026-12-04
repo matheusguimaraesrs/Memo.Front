@@ -3,43 +3,17 @@
 import { useEffect, useState } from "react";
 import { dashboardService } from "@/src/services/dashboard";
 import type { SalesPerformance } from "@/src/types/dashboard";
+import ChangeBadge from "./ChangeBadge";
 
 const currencyFormatter = new Intl.NumberFormat("pt-BR", {
   style: "currency",
   currency: "BRL",
 });
 const countFormatter = new Intl.NumberFormat("pt-BR");
-const percentFormatter = new Intl.NumberFormat("pt-BR", {
-  style: "percent",
-  maximumFractionDigits: 1,
-});
 
 // Abaixo de 10, a casa decimal ainda faz diferença.
 function formatMonthlyAverage(average: number) {
   return `${countFormatter.format(average < 10 ? average : Math.round(average))} por mês, em média`;
-}
-
-// Sem valor no ano anterior não existe percentual, então o selo não aparece.
-function ChangeBadge({ current, previous, lowerIsBetter = false }: {
-  current: number;
-  previous: number;
-  lowerIsBetter?: boolean;
-}) {
-  if (previous <= 0) return null;
-  const ratio = Math.round(((current - previous) / previous) * 1000) / 1000;
-  const style = ratio === 0
-    ? "bg-surface-muted text-muted"
-    : (ratio > 0) !== lowerIsBetter
-      ? "bg-emerald-500/10 text-emerald-500"
-      : "bg-red-500/10 text-red-500";
-
-  return (
-    <span className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold ${style}`}>
-      {ratio !== 0 && <span aria-hidden="true" className="text-[9px]">{ratio > 0 ? "▲" : "▼"}</span>}
-      <span className="sr-only">{ratio > 0 ? "Alta de" : ratio < 0 ? "Queda de" : "Estável:"} </span>
-      {percentFormatter.format(Math.abs(ratio))}
-    </span>
-  );
 }
 
 export default function SalesPerformanceCard() {

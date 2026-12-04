@@ -4,6 +4,7 @@ import SalesDashboard from "./SalesDashboard";
 import SalesGoalsCard from "./SalesGoalsCard";
 import SalesPerformanceCard from "./SalesPerformanceCard";
 import SalesRankings from "./SalesRankings";
+import SellerPerformanceCard from "./SellerPerformanceCard";
 
 export default function HomePage() {
   return (
@@ -20,6 +21,7 @@ export default function HomePage() {
         <SalesGoalsCard />
       </div>
       <SalesRankings />
+      <SellerPerformanceCard />
     </section>
   );
 }

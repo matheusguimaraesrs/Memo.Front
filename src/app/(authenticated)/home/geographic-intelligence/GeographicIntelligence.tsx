@@ -9,7 +9,6 @@ import type { GeographicMap } from "@/src/types/geography";
 import { exportMap } from "./exportMap";
 import { formatCount, formatShare, pluralize } from "./format";
 import GeoMap, { MapLegend } from "./GeoMap";
-import type { LabelTarget } from "./placeLabels";
 import RankingCard from "./RankingCard";
 import {
   CAPITAL_CODE,
@@ -21,8 +20,6 @@ import {
   type StateSummary,
 } from "./summarizeLocations";
 
-const STATE_LABELS = 5;
-const NEIGHBORHOOD_LABELS = 4;
 const CARD = "rounded-2xl border border-border bg-surface p-5 shadow-sm";
 
 type Base = { locations: CustomerLocation[]; stateMap: GeographicMap; capitalMap: GeographicMap };
@@ -69,28 +66,6 @@ function Indicators({ state, capital }: { state: StateSummary; capital: CitySumm
       <Indicator title="Maior concentração" value={concentration.name} detail={concentration.detail} />
     </section>
   );
-}
-
-function getCityLabels(map: GeographicMap, city: CitySummary): LabelTarget[] {
-  if (city.zones.length > 0) {
-    return city.zones.map((zone) => ({
-      key: zone.name,
-      x: zone.x,
-      y: zone.y,
-      lines: [zone.name, `${formatCount(zone.customers)} · ${formatShare(zone.customers, city.area.total)}`],
-    }));
-  }
-
-  return map.content.shapes
-    .filter((shape) => (city.area.counts.get(shape.name) ?? 0) > 0)
-    .sort((a, b) => city.area.counts.get(b.name)! - city.area.counts.get(a.name)!)
-    .slice(0, NEIGHBORHOOD_LABELS)
-    .map((shape) => ({
-      key: shape.name,
-      x: shape.x,
-      y: shape.y,
-      lines: [`${shape.name} · ${formatCount(city.area.counts.get(shape.name)!)}`],
-    }));
 }
 
 export default function GeographicIntelligence() {
@@ -220,15 +195,6 @@ export default function GeographicIntelligence() {
   const cityName = stateShapes.find((shape) => shape.code === cityCode)?.name ?? "";
   const max = !area ? 0 : isCity && !map?.content.hasNeighborhoods ? area.total : area.ranking[0]?.customers ?? 0;
 
-  const labels: LabelTarget[] = !map
-    ? []
-    : city
-      ? getCityLabels(map, city)
-      : state.area.ranking.slice(0, STATE_LABELS).map((place) => {
-        const shape = stateShapes.find((item) => item.name === place.name)!;
-        return { key: place.name, x: shape.x, y: shape.y, lines: [`${place.name} · ${formatCount(place.customers)}`] };
-      });
-
   async function download() {
     if (!svgRef.current) return;
     try {
@@ -245,7 +211,7 @@ export default function GeographicIntelligence() {
     { label: "Cidade", active: isCity, disabled: !isCity && !defaultCityCode, select: () => openCity(cityCode ?? defaultCityCode) },
   ];
   const hint = !isCity
-    ? "Clique numa cidade com clientes para abrir; as demais ficam bloqueadas"
+    ? "Passe o mouse para ver os números; clique numa cidade com clientes para abrir"
     : map?.content.hasNeighborhoods === false
       ? "O IBGE não publica os limites dos bairros deste município; os bairros dos cadastros estão na lista"
       : `Bairros coloridos pela quantidade de clientes${map?.content.zones.length ? "; o contorno marca as zonas" : ""}`;
@@ -323,7 +289,6 @@ export default function GeographicIntelligence() {
                 counts={area.counts}
                 max={max}
                 onSelect={isCity ? undefined : (shape) => openCity(shape.code)}
-                labels={labels}
               />
             ) : (
               <p role={cityFailed ? "alert" : "status"} className="py-24 text-center text-sm text-muted">

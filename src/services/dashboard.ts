@@ -6,6 +6,7 @@ import type {
   SalesGoalsInput,
   SalesPerformance,
   SalesRankings,
+  SellerPerformance,
 } from "../types/dashboard";
 import { api } from "./api";
 
@@ -16,6 +17,13 @@ export const dashboardService = {
 
   getSalesPerformance() {
     return api.get<SalesPerformance>("/dashboard/sales-performance");
+  },
+
+  getSellerPerformance(year?: number, month?: number) {
+    const query = new URLSearchParams();
+    if (year) query.set("year", String(year));
+    if (month) query.set("month", String(month));
+    return api.get<SellerPerformance>(`/dashboard/seller-performance?${query}`);
   },
 
   getMonthlySales() {

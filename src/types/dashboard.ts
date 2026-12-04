@@ -21,6 +21,25 @@ export interface SalesPerformance {
   monthlyCancelledAverage: number;
 }
 
+export interface SellerPerformanceEntry {
+  id: string;
+  name: string | null;
+  commission: number;
+  previousCommission: number;
+  sales: number;
+  salesAmount: number;
+  orders: number;
+  cancelledOrders: number;
+}
+
+export interface SellerPerformance {
+  year: number;
+  /** Nulo quando o período é o ano inteiro. */
+  month: number | null;
+  firstYear: number;
+  sellers: SellerPerformanceEntry[];
+}
+
 export interface SalesTotal {
   count: number;
   amount: number;
