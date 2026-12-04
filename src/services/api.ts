@@ -70,7 +70,7 @@ async function getErrorDetails(response: Response): Promise<{
 async function request<T>(path:string, init?:RequestInit) : Promise<T> {
     const headers = new Headers(init?.headers);
 
-    if (init?.body !== undefined && !headers.has("Content-Type")) {
+    if (typeof init?.body === "string" && !headers.has("Content-Type")) {
         headers.set("Content-Type", "application/json");
     }
 
@@ -112,6 +112,10 @@ export const api = {
             method: "POST",
             body: JSON.stringify(body),
         });
+    },
+
+    upload<T>(path:string, body:FormData) : Promise<T> {
+        return request<T>(path, {method: "POST", body});
     },
 
     patch<T>(path:string) : Promise<T> {

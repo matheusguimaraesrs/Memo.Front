@@ -7,9 +7,10 @@ interface ModalProps {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  wide?: boolean;
 }
 
-export default function Modal({ open, title, onClose, children }: ModalProps) {
+export default function Modal({ open, title, onClose, children, wide = false }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const backdropCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const titleId = useId();
@@ -48,7 +49,7 @@ export default function Modal({ open, title, onClose, children }: ModalProps) {
         event.preventDefault();
         onClose();
       }}
-      className="modal-dialog m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto border-0 bg-transparent p-0 text-foreground"
+      className={`modal-dialog m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] ${wide ? "max-w-5xl" : "max-w-lg"} overflow-y-auto border-0 bg-transparent p-0 text-foreground`}
     >
       <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-xl">
         <header className="flex items-center justify-between gap-4 border-b border-border px-6 py-4">

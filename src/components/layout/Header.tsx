@@ -15,7 +15,7 @@ export default function Header() {
   const tabs = item && "tabs" in item ? item.tabs : null;
 
   return (
-    <header className="sticky top-0 z-10 ml-3 flex h-16 shrink-0 items-center justify-between bg-background px-6">
+    <header className="sticky top-0 z-10 ml-3 flex h-16 shrink-0 items-center justify-between rounded-l-2xl border border-border bg-surface px-6 shadow-sm">
       {/* O título não aparece, mas continua disponível para leitores de tela. */}
       <h1 className="sr-only">{title}</h1>
       {tabs && (

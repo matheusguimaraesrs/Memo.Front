@@ -13,7 +13,7 @@ export default function AuthenticatedLayout({
 
             <div className="flex min-h-screen min-w-0 flex-1 flex-col">
                 <Header />
-                <main className="min-h-0 flex-1 bg-background p-6">{children}</main>
+                <main className="min-h-0 flex-1 bg-background px-6 pb-6 pt-10">{children}</main>
             </div>
         </div>
     );

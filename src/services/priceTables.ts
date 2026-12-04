@@ -1,4 +1,4 @@
-import type { PriceTable, PriceTableInput } from "../types/priceTable";
+import type { PriceTable, PriceTableImport, PriceTableInput } from "../types/priceTable";
 import { api, ApiError } from "./api";
 
 function path(companyId: string) {
@@ -14,6 +14,13 @@ export const priceTablesService = {
       if (error instanceof ApiError && error.status === 404) return null;
       throw error;
     }
+  },
+
+  // Sem "apply", o servidor apenas lê o PDF e devolve a prévia.
+  importPdf(companyId: string, file: File, apply = false) {
+    const body = new FormData();
+    body.append("file", file);
+    return api.upload<PriceTableImport>(`${path(companyId)}/import${apply ? "?apply=true" : ""}`, body);
   },
 
   save(companyId: string, data: PriceTableInput) {
