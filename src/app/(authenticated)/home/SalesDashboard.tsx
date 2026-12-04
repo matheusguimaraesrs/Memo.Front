@@ -189,12 +189,24 @@ function findPreviousValue(
     if (previousDate < limit) return null;
     const value = buildChartBuckets(entries, previousDate, period)
       .reduce((total, bucket) => total + getValue(bucket), 0);
-    if (value > 0) return value;
+    if (value > 0) return { date: previousDate, value, steps };
   }
 }
 
 function getRatio(current: number, previous: number) {
   return Math.round(((current - previous) / previous) * 1000) / 1000;
+}
+
+function describePrevious(date: Date, period: Period, steps: number) {
+  if (period === "month") {
+    return steps === 1
+      ? "mês anterior"
+      : date.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  }
+  if (period === "week") {
+    return steps === 1 ? "semana anterior" : `semana de ${date.toLocaleDateString("pt-BR")}`;
+  }
+  return steps === 1 ? "ontem" : date.toLocaleDateString("pt-BR");
 }
 
 // Total do período selecionado contra o anterior. Sem histórico, a razão é nula.
@@ -203,9 +215,14 @@ function getGrowth(entries: SaleCashFlowEntry[], referenceDate: Date, period: Pe
   const comparedPeriod: Period = period === "year" ? "month" : period;
   const current = getTotal(entries, referenceDate, comparedPeriod);
   const previous = findPreviousValue(entries, referenceDate, comparedPeriod, (bucket) => bucket.paid + bucket.unpaid);
-  if (previous === null) return current > 0 ? { ratio: null } : null;
+  if (!previous) {
+    return current > 0 ? { ratio: null, description: "sem vendas anteriores" } : null;
+  }
 
-  return { ratio: getRatio(current, previous) };
+  return {
+    ratio: getRatio(current, previous.value),
+    description: describePrevious(previous.date, comparedPeriod, previous.steps),
+  };
 }
 
 // Um ponto do gráfico contra o anterior: por mês na visão anual, por dia nas demais.
@@ -217,8 +234,12 @@ function getPointGrowth(
 ) {
   const bucketPeriod: Period = period === "year" ? "month" : "day";
   const previous = findPreviousValue(entries, bucket.date, bucketPeriod, (item) => item[series]);
+  if (!previous) return { ratio: null, reference: null };
 
-  return { ratio: previous === null ? null : getRatio(bucket[series], previous) };
+  const reference = bucketPeriod === "month"
+    ? previous.date.toLocaleDateString("pt-BR", { month: "short", year: "2-digit" }).replace(".", "").replace(" de ", "/")
+    : previous.date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  return { ratio: getRatio(bucket[series], previous.value), reference };
 }
 
 function formatRatio(ratio: number) {
@@ -226,9 +247,14 @@ function formatRatio(ratio: number) {
   return `${arrow}${percentFormatter.format(Math.abs(ratio))}`;
 }
 
-function GrowthBadge({ ratio }: { ratio: number | null }) {
+function GrowthBadge({ ratio, description }: { ratio: number | null; description: string }) {
   if (ratio === null) {
-    return <span className="rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-muted">Novo</span>;
+    return (
+      <span className="flex items-center gap-2">
+        <span className="rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-muted">Novo</span>
+        <span className="text-xs text-muted">{description}</span>
+      </span>
+    );
   }
 
   const style = ratio > 0
@@ -239,10 +265,13 @@ function GrowthBadge({ ratio }: { ratio: number | null }) {
   const label = ratio > 0 ? "Alta de" : ratio < 0 ? "Queda de" : "Estável:";
 
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${style}`}>
-      {ratio !== 0 && <span aria-hidden="true" className="text-[9px]">{ratio > 0 ? "▲" : "▼"}</span>}
-      <span className="sr-only">{label} </span>
-      {percentFormatter.format(Math.abs(ratio))}
+    <span className="flex items-center gap-2">
+      <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${style}`}>
+        {ratio !== 0 && <span aria-hidden="true" className="text-[9px]">{ratio > 0 ? "▲" : "▼"}</span>}
+        <span className="sr-only">{label} </span>
+        {percentFormatter.format(Math.abs(ratio))}
+      </span>
+      <span className="text-xs text-muted">{description}</span>
     </span>
   );
 }
@@ -646,6 +675,7 @@ export default function SalesDashboard() {
                         fontSize="10"
                       >
                         {hoveredPoint.point.label}
+                        {tooltipGrowth?.reference && ` · ${tooltipGrowth.reference}`}
                       </text>
                     </g>
                   )}
