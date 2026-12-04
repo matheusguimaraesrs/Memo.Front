@@ -1,7 +1,8 @@
 export interface PriceSchedule {
   tierStartsKg: number[];
   tierPrices: number[];
-  fullLoadPrice: number;
+  /** null quando a tabela não trabalha com carga fechada. */
+  fullLoadPrice: number | null;
   /** Peso a partir do qual só vale carga fechada; null se a última faixa não tem teto. */
   fullLoadFromKg: number | null;
 }
@@ -9,7 +10,7 @@ export interface PriceSchedule {
 export interface PriceTableItem {
   productId: string;
   tierPrices: number[];
-  fullLoadPrice: number;
+  fullLoadPrice: number | null;
 }
 
 export interface PriceTableInput {
@@ -17,6 +18,7 @@ export interface PriceTableInput {
   referenceMonth: string;
   tierStartsKg: number[];
   fullLoadFromKg: number | null;
+  hasFullLoad: boolean;
   items: PriceTableItem[];
 }
 
@@ -33,7 +35,7 @@ export interface ImportedProduct {
   name: string;
   weightKg: number;
   tierPrices: number[];
-  fullLoadPrice: number;
+  fullLoadPrice: number | null;
   status: ImportStatus;
 }
 
@@ -42,6 +44,7 @@ export interface PriceTableImport {
   referenceMonth: string;
   tierStartsKg: number[];
   fullLoadFromKg: number | null;
+  hasFullLoad: boolean;
   products: ImportedProduct[];
   removedFromTable: string[];
   warnings: string[];

@@ -7,6 +7,15 @@ export interface SaleCashFlowEntry {
   paidAt: string | null;
 }
 
+export interface SalesPerformance {
+  year: number;
+  revenue: number;
+  previousRevenue: number;
+  orders: number;
+  previousOrders: number;
+  monthlyOrderAverage: number;
+}
+
 export interface RevenueShare {
   id: string;
   name: string | null;

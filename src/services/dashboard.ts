@@ -1,7 +1,11 @@
-import type { SaleCashFlowEntry, SalesRankings } from "../types/dashboard";
+import type { SaleCashFlowEntry, SalesPerformance, SalesRankings } from "../types/dashboard";
 import { api } from "./api";
 
 export const dashboardService = {
+  getSalesPerformance() {
+    return api.get<SalesPerformance>("/dashboard/sales-performance");
+  },
+
   getSalesRankings() {
     return api.get<SalesRankings>("/dashboard/sales-rankings");
   },

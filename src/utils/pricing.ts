@@ -37,7 +37,7 @@ function getTierIndex(tierStartsKg: number[], orderWeightKg: number) {
 
 export function getUnitPrice(schedule: PriceSchedule, orderWeightKg: number, isFullLoad: boolean) {
   return isFullLoad
-    ? schedule.fullLoadPrice
+    ? schedule.fullLoadPrice ?? 0
     : schedule.tierPrices[getTierIndex(schedule.tierStartsKg, orderWeightKg)];
 }
 

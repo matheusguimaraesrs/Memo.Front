@@ -1,5 +1,14 @@
 export const navigationItems = [
   { href: "/home", label: "Visão geral", headerTitle: "Desempenho de vendas", icon: "dashboard" },
+  {
+    href: "/orders",
+    label: "Pedidos",
+    icon: "orders",
+    tabs: [
+      { href: "/orders", label: "Pedidos" },
+      { href: "/orders/kanban", label: "Kanban" },
+    ],
+  },
   { href: "/sales", label: "Vendas", icon: "sales" },
   { href: "/customers", label: "Clientes", icon: "users" },
   {

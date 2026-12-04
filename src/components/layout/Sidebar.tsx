@@ -54,6 +54,14 @@ function NavigationIcon({ name }: { name: NavigationIconName }) {
           <path d="M4 21v-1a6 6 0 0 1 11.5-2.5M16 19l2 2 4-4" />
         </svg>
       );
+    case "orders":
+      return (
+        <svg {...iconProps}>
+          <path d="M9 4h6v3H9z" />
+          <path d="M9 5H5v16h14V5h-4" />
+          <path d="M9 12h6M9 16h4" />
+        </svg>
+      );
     case "sales":
       return (
         <svg {...iconProps}>

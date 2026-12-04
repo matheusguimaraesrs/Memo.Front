@@ -28,6 +28,7 @@ interface Draft {
   name: string;
   referenceMonth: string;
   tiers: TierDraft[];
+  hasFullLoad: boolean;
   /** Último peso aceito pela última faixa, como na tabela impressa; vazio se não há teto. */
   ceiling: string;
   prices: PriceDrafts;
@@ -47,7 +48,7 @@ function createDraft(table: PriceTable | null): Draft {
   for (const item of table?.items ?? []) {
     prices[item.productId] = Object.fromEntries([
       ...tiers.map((tier, index) => [tier.key, formatDecimalInput(item.tierPrices[index], 2)]),
-      [FULL_LOAD, formatDecimalInput(item.fullLoadPrice, 2)],
+      [FULL_LOAD, item.fullLoadPrice === null ? "" : formatDecimalInput(item.fullLoadPrice, 2)],
     ]);
   }
   const today = new Date();
@@ -56,6 +57,7 @@ function createDraft(table: PriceTable | null): Draft {
     referenceMonth: table?.referenceMonth.slice(0, 7) ??
       `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`,
     tiers,
+    hasFullLoad: table?.hasFullLoad ?? false,
     ceiling: table?.fullLoadFromKg ? formatDecimalInput(table.fullLoadFromKg - 1) : "",
     prices,
   };
@@ -103,9 +105,10 @@ export default function PriceTableEditor({ companyId, onDirtyChange }: PriceTabl
   if (!draft) return <p role="status">Carregando tabela de preços...</p>;
 
   const tierStarts = draft.tiers.map((tier) => parseDecimal(tier.start));
-  const ceiling = draft.ceiling.trim() ? parseDecimal(draft.ceiling) : null;
+  // O teto só existe para empresas que trabalham com carga fechada.
+  const ceiling = draft.hasFullLoad && draft.ceiling.trim() ? parseDecimal(draft.ceiling) : null;
   const fullLoadFromKg = ceiling === null || Number.isNaN(ceiling) ? null : ceiling + 1;
-  const columns = [...draft.tiers.map((tier) => tier.key), FULL_LOAD];
+  const columns = [...draft.tiers.map((tier) => tier.key), ...(draft.hasFullLoad ? [FULL_LOAD] : [])];
   const productsByLine = Map.groupBy(products, (product) => product.line);
 
   function change(patch: Partial<Draft>) {
@@ -161,8 +164,8 @@ export default function PriceTableEditor({ companyId, onDirtyChange }: PriceTabl
       }
       items.push({
         productId: product.id,
-        tierPrices: parsed.slice(0, -1),
-        fullLoadPrice: parsed[parsed.length - 1],
+        tierPrices: parsed.slice(0, draft.tiers.length),
+        fullLoadPrice: draft.hasFullLoad ? parsed[parsed.length - 1] : null,
       });
     }
 
@@ -173,6 +176,7 @@ export default function PriceTableEditor({ companyId, onDirtyChange }: PriceTabl
         referenceMonth: `${draft.referenceMonth}-01`,
         tierStartsKg: tierStarts,
         fullLoadFromKg,
+        hasFullLoad: draft.hasFullLoad,
         items,
       });
       setExists(true);
@@ -199,7 +203,6 @@ export default function PriceTableEditor({ companyId, onDirtyChange }: PriceTabl
           <input
             value={draft.name}
             maxLength={100}
-            placeholder="Ex.: Rio de Janeiro | Profissional"
             onChange={(event) => change({ name: event.target.value })}
             disabled={saving}
             className={inputClassName}
@@ -218,7 +221,7 @@ export default function PriceTableEditor({ companyId, onDirtyChange }: PriceTabl
       </div>
 
       <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">Faixas de peso do pedido (início em kg)</legend>
+        <legend className="text-sm font-medium">Faixas de peso do pedido (início de cada faixa{draft.hasFullLoad ? " e teto" : ""}, em kg)</legend>
         <div className="flex flex-wrap items-center gap-2">
           {draft.tiers.map((tier, index) => (
             <div key={tier.key} className="flex items-center gap-1">
@@ -247,6 +250,19 @@ export default function PriceTableEditor({ companyId, onDirtyChange }: PriceTabl
               )}
             </div>
           ))}
+          {/* O teto fica sempre depois da última faixa; faixas novas entram antes dele. */}
+          {draft.hasFullLoad && (
+            <input
+              aria-label="Teto da última faixa em kg"
+              title="Teto: último peso aceito pela última faixa. Deixe vazio se não houver."
+              inputMode="decimal"
+              placeholder="Teto"
+              value={draft.ceiling}
+              onChange={(event) => change({ ceiling: event.target.value })}
+              disabled={saving}
+              className={`w-24 ${inputClassName}`}
+            />
+          )}
           <button
             type="button"
             onClick={() => change({ tiers: [...draft.tiers, { key: `tier-${nextTierKey.current++}`, start: "" }] })}
@@ -255,21 +271,18 @@ export default function PriceTableEditor({ companyId, onDirtyChange }: PriceTabl
           >
             Adicionar faixa
           </button>
-        </div>
-        <label className="flex flex-wrap items-center gap-2 text-sm">
-          Última faixa vai até (kg)
-          <input
-            inputMode="decimal"
-            placeholder="Sem teto"
-            value={draft.ceiling}
-            onChange={(event) => change({ ceiling: event.target.value })}
+          <button
+            type="button"
+            onClick={() => change({ hasFullLoad: !draft.hasFullLoad })}
             disabled={saving}
-            className={`w-28 ${inputClassName}`}
-          />
-        </label>
+            className="rounded-xl border border-border px-3 py-2 text-sm hover:bg-surface-muted disabled:opacity-50"
+          >
+            {draft.hasFullLoad ? "Desabilitar carga fechada" : "Habilitar carga fechada"}
+          </button>
+        </div>
         <p className="text-xs text-muted">
-          O peso total do pedido define a faixa. Carga fechada é marcada na própria venda e é obrigatória acima do
-          teto.
+          O peso total do pedido define a faixa.
+          {draft.hasFullLoad && " Carga fechada é marcada na própria venda e é obrigatória acima do teto."}
         </p>
       </fieldset>
 
@@ -290,7 +303,7 @@ export default function PriceTableEditor({ companyId, onDirtyChange }: PriceTabl
                     {draft.tiers.map((tier, index) => (
                       <th key={tier.key} scope="col" className="w-30 px-2 py-3">{getColumnLabel(index)}</th>
                     ))}
-                    <th scope="col" className="w-30 px-2 py-3">Carga fechada</th>
+                    {draft.hasFullLoad && <th scope="col" className="w-30 px-2 py-3">Carga fechada</th>}
                   </tr>
                 </thead>
                 <tbody>

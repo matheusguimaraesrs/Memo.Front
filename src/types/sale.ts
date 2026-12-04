@@ -46,6 +46,8 @@ export interface SaleInput {
   cashDueDate?: string;
   invoiceNumber?: string;
   billingDate?: string;
+  /** Pedido que está sendo faturado. */
+  orderId?: string;
 }
 
 export type SalePagedResponse = PagedResponse<Sale>;

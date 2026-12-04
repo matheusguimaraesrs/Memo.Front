@@ -174,7 +174,7 @@ export default function ImportPriceTable({
                 {[...selectedByLine].map(([line, lineProducts]) => (
                   <section key={line} aria-label={`Linha ${line}`} className="space-y-2">
                     <h3 className="text-base font-semibold">Linha {line}</h3>
-                    <DataTable fixedMinWidth={`${29 + (preview.tierStartsKg.length + 1) * 6.5}rem`}>
+                    <DataTable fixedMinWidth={`${29 + (preview.tierStartsKg.length + (preview.hasFullLoad ? 1 : 0)) * 6.5}rem`}>
                       <thead className="border-b border-border bg-surface-muted">
                         <tr>
                           <th scope="col" className="w-22 px-3 py-2">Código</th>
@@ -184,7 +184,7 @@ export default function ImportPriceTable({
                               {getTierLabel(preview.tierStartsKg, index, preview.fullLoadFromKg)}
                             </th>
                           ))}
-                          <th scope="col" className="w-26 px-3 py-2">Carga fechada</th>
+                          {preview.hasFullLoad && <th scope="col" className="w-26 px-3 py-2">Carga fechada</th>}
                           <th scope="col" className="w-30 px-3 py-2">Cadastro</th>
                           <th scope="col" className="w-16 px-3 py-2"><span className="sr-only">Retirar</span></th>
                         </tr>
@@ -202,7 +202,9 @@ export default function ImportPriceTable({
                               {formatCurrency(price)}
                             </td>
                           ))}
-                          <td className="whitespace-nowrap px-3 py-2">{formatCurrency(product.fullLoadPrice)}</td>
+                          {product.fullLoadPrice !== null && (
+                            <td className="whitespace-nowrap px-3 py-2">{formatCurrency(product.fullLoadPrice)}</td>
+                          )}
                           <td className="whitespace-nowrap px-3 py-2">{STATUS_LABELS[product.status]}</td>
                           <td className="px-2 py-2 text-right">
                             {/* Produtos já cadastrados sempre acompanham a tabela nova. */}

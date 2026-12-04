@@ -19,8 +19,27 @@ import {
   getFieldValidationErrors,
 } from "@/src/services/api";
 
+/** Preenchimento inicial de um formulário que não edita uma venda, como um pedido. */
+export interface SaleFormValues {
+  customerId: string;
+  companyId: string;
+  sellerId: string;
+  /** Data ISO; sem ela, vale a data de hoje. */
+  date?: string;
+  typeSale: SaleType;
+  isFullLoad: boolean;
+  items: { productId: string; quantity: number }[];
+  installmentCount: number;
+  firstInstallmentDueDate: string | null;
+  installmentIntervalDays: number;
+  cashDueDate: string | null;
+}
+
 interface SaleFormProps {
   sale?: Sale & { items: SaleItem[]; installments: Installment[] };
+  /** "order" grava um pedido (sem nota); "billing" fatura um pedido, criando a venda. */
+  mode?: "sale" | "order" | "billing";
+  initial?: SaleFormValues;
   customers: Customer[];
   companies: Company[];
   sellers: Seller[];
@@ -73,6 +92,8 @@ function getIndexedFieldErrors(
 
 export default function SaleForm({
   sale,
+  mode = "sale",
+  initial,
   customers,
   companies,
   sellers,
@@ -94,24 +115,33 @@ export default function SaleForm({
   const newProductFieldId = useId();
   const newQuantityFieldId = useId();
   const nextItemKey = useRef(0);
+  const isOrder = mode === "order";
+  const ofNoun = isOrder ? "do pedido" : "da venda";
+  const dateName = isOrder ? "do pedido" : "do faturamento";
+  const submitLabel = mode === "billing"
+    ? "Faturar pedido"
+    : sale || (isOrder && initial) ? "Salvar alterações" : isOrder ? "Criar pedido" : "Criar venda";
+  // Valores de partida: a venda em edição ou o pedido informado.
+  const source = sale ?? initial;
   const [step, setStep] = useState<"sale" | "items" | "installments" | "invoice">("sale");
   const firstExistingInstallment = sale?.installments
     .slice()
     .sort((left, right) => left.installmentNumber - right.installmentNumber)[0];
-  const initialSaleDate = toLocalDate(sale ? new Date(sale.saleDate) : new Date());
+  const sourceDate = sale?.saleDate ?? initial?.date;
+  const initialSaleDate = toLocalDate(sourceDate ? new Date(sourceDate) : new Date());
   const initialPaymentStartDate = sale?.invoice?.billingDate.slice(0, 10) ??
     initialSaleDate;
   const initialCashDueDate = firstExistingInstallment?.dueDate.slice(0, 10) ??
-    sale?.cashDueDate?.slice(0, 10) ??
+    source?.cashDueDate?.slice(0, 10) ??
     initialPaymentStartDate;
   const initialFirstInstallmentDueDate = firstExistingInstallment?.dueDate.slice(0, 10) ??
-    sale?.firstInstallmentDueDate?.slice(0, 10) ??
+    source?.firstInstallmentDueDate?.slice(0, 10) ??
     initialPaymentStartDate;
   const [installmentPaymentSelected, setInstallmentPaymentSelected] = useState(
-    () => (sale?.installmentCount ?? 1) > 1,
+    () => (source?.installmentCount ?? 1) > 1,
   );
   const [installmentCount, setInstallmentCount] = useState(
-    () => String(sale && sale.installmentCount > 1 ? sale.installmentCount : 2),
+    () => String(source && source.installmentCount > 1 ? source.installmentCount : 2),
   );
   const [firstInstallmentDueDate, setFirstInstallmentDueDate] = useState(
     () => initialFirstInstallmentDueDate >= initialPaymentStartDate
@@ -119,21 +149,21 @@ export default function SaleForm({
       : initialPaymentStartDate,
   );
   const [installmentIntervalDays, setInstallmentIntervalDays] = useState(
-    () => String(sale?.installmentIntervalDays || 30),
+    () => String(source?.installmentIntervalDays || 30),
   );
   const [cashDueDate, setCashDueDate] = useState(
     () => initialCashDueDate >= initialPaymentStartDate
       ? initialCashDueDate
       : initialPaymentStartDate,
   );
-  const [customerId, setCustomerId] = useState(sale?.customerId ?? "");
-  const [companyId, setCompanyId] = useState(sale?.companyId ?? "");
-  const [sellerId, setSellerId] = useState(sale?.sellerId ?? "");
+  const [customerId, setCustomerId] = useState(source?.customerId ?? "");
+  const [companyId, setCompanyId] = useState(source?.companyId ?? "");
+  const [sellerId, setSellerId] = useState(source?.sellerId ?? "");
   const [saleDate, setSaleDate] = useState(initialSaleDate);
   const invoiceBillingDate = sale?.invoice?.billingDate.slice(0, 10) ?? saleDate;
-  const [typeSale, setTypeSale] = useState<SaleType>(sale?.typeSale ?? "SALE");
+  const [typeSale, setTypeSale] = useState<SaleType>(source?.typeSale ?? "SALE");
   const [invoiceNumber, setInvoiceNumber] = useState(sale?.invoice?.invoiceNumber ?? "");
-  const [isFullLoad, setIsFullLoad] = useState(sale?.isFullLoad ?? false);
+  const [isFullLoad, setIsFullLoad] = useState(source?.isFullLoad ?? false);
   const [loadedPrices, setLoadedPrices] = useState<{
     companyId: string;
     table: PriceTable | null;
@@ -142,7 +172,7 @@ export default function SaleForm({
   const [selectedProductId, setSelectedProductId] = useState("");
   const [selectedQuantity, setSelectedQuantity] = useState("1");
   const [items, setItems] = useState<SaleItemDraft[]>(
-    () => (sale?.items ?? []).map((item) => ({
+    () => (sale?.items ?? initial?.items.map((item) => ({ ...item, id: item.productId })) ?? []).map((item) => ({
       key: item.id,
       productId: item.productId,
       quantity: String(item.quantity),
@@ -235,9 +265,14 @@ export default function SaleForm({
     0,
   ) / 1000;
 
+  // Só aparece para quem trabalha com carga fechada, ou quando a venda já gravou esses preços.
+  const fullLoadAvailable = priceTable?.hasFullLoad === true ||
+    (items.length > 0 && items.every((item) => getItemData(item.productId)?.fullLoadPrice != null));
+  const appliesFullLoad = isFullLoad && fullLoadAvailable;
+
   function getItemUnitPrice(productId: string) {
     const data = getItemData(productId);
-    return data ? getUnitPrice(data, totalWeightKg, isFullLoad) : 0;
+    return data ? getUnitPrice(data, totalWeightKg, appliesFullLoad) : 0;
   }
 
   function getItemSubtotal(item: SaleItemDraft) {
@@ -245,12 +280,17 @@ export default function SaleForm({
     return Math.round(getQuantity(item.quantity) * getItemUnitPrice(item.productId) * 100) / 100;
   }
 
-  const fullLoadMissing = typeSale !== "FREE_SAMPLE" && !isFullLoad && items.some((item) => {
+  const fullLoadMissing = typeSale !== "FREE_SAMPLE" && !appliesFullLoad && items.some((item) => {
     const data = getItemData(item.productId);
     return data !== null && requiresFullLoad(data, totalWeightKg);
   });
-  const fullLoadMessage =
-    `O pedido tem ${formatWeight(totalWeightKg)} e passa do teto das faixas de peso. Marque "Carga fechada".`;
+  const fullLoadPriceMissing = appliesFullLoad &&
+    items.some((item) => getItemData(item.productId)?.fullLoadPrice === null);
+  const fullLoadError = fullLoadMissing
+    ? `O pedido tem ${formatWeight(totalWeightKg)} e passa do teto das faixas de peso. Marque "Carga fechada".`
+    : fullLoadPriceMissing
+      ? 'Há produtos sem preço de carga fechada. Desmarque "Carga fechada".'
+      : null;
 
   const amount = items.reduce((total, item) => total + getItemSubtotal(item), 0);
   const commission = selectedCompany
@@ -318,11 +358,11 @@ export default function SaleForm({
 
     const parsedSaleDate = new Date(`${saleDate}T00:00:00`);
     if (!saleDate || Number.isNaN(parsedSaleDate.getTime())) {
-      setError("Informe uma data válida para o faturamento.");
+      setError(`Informe uma data válida ${isOrder ? "para o pedido" : "para o faturamento"}.`);
       return;
     }
     if (isFutureDate(saleDate)) {
-      setError("A data do faturamento não pode ser futura.");
+      setError(`A data ${dateName} não pode ser futura.`);
       return;
     }
 
@@ -341,18 +381,18 @@ export default function SaleForm({
 
     const parsedSaleDate = new Date(`${saleDate}T00:00:00`);
     if (!saleDate || Number.isNaN(parsedSaleDate.getTime())) {
-      setError("Informe uma data válida para o faturamento.");
+      setError(`Informe uma data válida ${isOrder ? "para o pedido" : "para o faturamento"}.`);
       setStep("sale");
       return;
     }
     if (isFutureDate(saleDate)) {
-      setError("A data do faturamento não pode ser futura.");
+      setError(`A data ${dateName} não pode ser futura.`);
       setStep("sale");
       return;
     }
 
     if (items.length === 0) {
-      setError("Adicione pelo menos um produto à venda.");
+      setError(`Adicione pelo menos um produto ${isOrder ? "ao pedido" : "à venda"}.`);
       return;
     }
     if (items.some((item) => !item.productId || getQuantity(item.quantity) === 0)) {
@@ -367,8 +407,8 @@ export default function SaleForm({
       setError("Há produtos sem preço ou peso cadastrado. Remova-os ou complete o cadastro.");
       return;
     }
-    if (fullLoadMissing) {
-      setError(fullLoadMessage);
+    if (fullLoadError) {
+      setError(fullLoadError);
       return;
     }
 
@@ -392,7 +432,7 @@ export default function SaleForm({
         Number.isNaN(new Date(`${firstInstallmentDueDate}T00:00:00`).getTime()) ||
         firstInstallmentDueDate < invoiceBillingDate
       ) {
-        return "O vencimento da primeira parcela não pode ser anterior ao faturamento.";
+        return `O vencimento da primeira parcela não pode ser anterior à data ${dateName}.`;
       }
       if (!Number.isInteger(Number(installmentIntervalDays)) || Number(installmentIntervalDays) < 1) {
         return "O intervalo entre parcelas deve ser de pelo menos um dia.";
@@ -402,7 +442,7 @@ export default function SaleForm({
       Number.isNaN(new Date(`${cashDueDate}T00:00:00`).getTime()) ||
       cashDueDate < invoiceBillingDate
     ) {
-      return "O vencimento não pode ser anterior ao faturamento.";
+      return `O vencimento não pode ser anterior à data ${dateName}.`;
     }
 
     return null;
@@ -429,7 +469,7 @@ export default function SaleForm({
       goToInstallments();
       return;
     }
-    if (step === "installments") {
+    if (step === "installments" && !isOrder) {
       goToInvoice();
       return;
     }
@@ -446,6 +486,7 @@ export default function SaleForm({
       return;
     }
     if (
+      !isOrder &&
       typeSale === "SALE" &&
       (!invoiceNumber.trim() || invoiceNumber.trim().length > 100)
     ) {
@@ -460,18 +501,18 @@ export default function SaleForm({
 
     const parsedSaleDate = new Date(`${saleDate}T00:00:00`);
     if (!saleDate || Number.isNaN(parsedSaleDate.getTime())) {
-      setError("Informe uma data válida para o faturamento.");
+      setError(`Informe uma data válida ${isOrder ? "para o pedido" : "para o faturamento"}.`);
       setStep("sale");
       return;
     }
     if (isFutureDate(saleDate)) {
-      setError("A data do faturamento não pode ser futura.");
+      setError(`A data ${dateName} não pode ser futura.`);
       setStep("sale");
       return;
     }
 
     if (items.length === 0) {
-      setError("Adicione pelo menos um produto à venda.");
+      setError(`Adicione pelo menos um produto ${isOrder ? "ao pedido" : "à venda"}.`);
       return;
     }
 
@@ -491,7 +532,7 @@ export default function SaleForm({
         sellerId,
         saleDate: parsedSaleDate.toISOString(),
         typeSale,
-        isFullLoad,
+        isFullLoad: appliesFullLoad,
         isInstallmentPayment: installmentPaymentSelected && typeSale === "SALE",
         installmentCount: typeSale === "SALE" && installmentPaymentSelected
           ? parsedInstallmentCount
@@ -556,7 +597,7 @@ export default function SaleForm({
         setError(
           submitError instanceof Error
             ? submitError.message
-            : `Não foi possível ${sale ? "atualizar" : "criar"} a venda.`,
+            : `Não foi possível salvar ${isOrder ? "o pedido" : "a venda"}.`,
         );
       }
     } finally {
@@ -573,9 +614,9 @@ export default function SaleForm({
         </p>
       )}
 
-      <ol aria-label="Etapas da venda" className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+      <ol aria-label={`Etapas ${ofNoun}`} className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
         <li aria-current={step === "sale" ? "step" : undefined} className={step === "sale" ? "font-semibold text-primary" : "text-muted"}>
-          1. Dados da venda
+          1. Dados {ofNoun}
         </li>
         <li aria-hidden="true" className="text-muted">/</li>
         <li aria-current={step === "items" ? "step" : undefined} className={step === "items" ? "font-semibold text-primary" : "text-muted"}>
@@ -585,10 +626,14 @@ export default function SaleForm({
         <li aria-current={step === "installments" ? "step" : undefined} className={step === "installments" ? "font-semibold text-primary" : "text-muted"}>
           3. Pagamento
         </li>
-        <li aria-hidden="true" className="text-muted">/</li>
-        <li aria-current={step === "invoice" ? "step" : undefined} className={step === "invoice" ? "font-semibold text-primary" : "text-muted"}>
-          4. Faturamento
-        </li>
+        {!isOrder && (
+          <>
+            <li aria-hidden="true" className="text-muted">/</li>
+            <li aria-current={step === "invoice" ? "step" : undefined} className={step === "invoice" ? "font-semibold text-primary" : "text-muted"}>
+              4. Faturamento
+            </li>
+          </>
+        )}
       </ol>
 
       {step === "sale" && <>
@@ -678,7 +723,7 @@ export default function SaleForm({
       </div>
 
       <div className="space-y-2">
-        <label htmlFor={dateFieldId} className="block text-sm font-medium">Faturamento</label>
+        <label htmlFor={dateFieldId} className="block text-sm font-medium">{isOrder ? "Data do pedido" : "Faturamento"}</label>
         <input
           id={dateFieldId}
           type="date"
@@ -722,8 +767,8 @@ export default function SaleForm({
       </>}
 
       {step === "items" && <>
-      <section aria-label="Itens da venda" className="space-y-3 border-t border-border pt-5">
-        <h3 className="text-base font-semibold">Itens da venda</h3>
+      <section aria-label={`Itens ${ofNoun}`} className="space-y-3 border-t border-border pt-5">
+        <h3 className="text-base font-semibold">Itens {ofNoun}</h3>
 
         {itemCollectionErrors.length > 0 && (
           <FieldError id="sale-items-errors" messages={itemCollectionErrors} />
@@ -834,7 +879,7 @@ export default function SaleForm({
                       {data ? (
                         <>
                           Unitário {currencyFormatter.format(getItemUnitPrice(item.productId))}
-                          {" · "}{getAppliedTierLabel(data, totalWeightKg, isFullLoad)}
+                          {" · "}{getAppliedTierLabel(data, totalWeightKg, appliesFullLoad)}
                           {" · "}{formatWeight(getQuantity(item.quantity) * data.unitWeightKg)}
                           {" · "}Subtotal {currencyFormatter.format(subtotal)}
                         </>
@@ -892,17 +937,19 @@ export default function SaleForm({
           </p>
         )}
 
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={isFullLoad}
-            onChange={(event) => setIsFullLoad(event.target.checked)}
-            disabled={saving}
-            className="size-4 accent-primary"
-          />
-          Carga fechada
-        </label>
-        {fullLoadMissing && <p role="alert" className="text-sm text-red-600">{fullLoadMessage}</p>}
+        {fullLoadAvailable && (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={isFullLoad}
+              onChange={(event) => setIsFullLoad(event.target.checked)}
+              disabled={saving}
+              className="size-4 accent-primary"
+            />
+            Carga fechada
+          </label>
+        )}
+        {fullLoadError && <p role="alert" className="text-sm text-red-600">{fullLoadError}</p>}
 
         <div className="space-y-2 rounded-xl bg-surface-muted p-4 text-sm">
           <div className="flex justify-between gap-4 text-muted">
@@ -910,7 +957,7 @@ export default function SaleForm({
             <span>{formatWeight(totalWeightKg)}</span>
           </div>
           <div className="flex justify-between gap-4">
-            <span>Total da venda</span>
+            <span>Total {ofNoun}</span>
             <strong>{currencyFormatter.format(amount)}</strong>
           </div>
           <div className="flex justify-between gap-4 text-muted">
@@ -918,16 +965,18 @@ export default function SaleForm({
             <span>{currencyFormatter.format(commission)}</span>
           </div>
           <p className="text-xs text-muted">
-            Total e comissão são recalculados e confirmados pelo servidor.
+            {isOrder
+              ? "Valores estimados pela tabela atual; os preços definitivos são os do faturamento."
+              : "Total e comissão são recalculados e confirmados pelo servidor."}
           </p>
         </div>
       </section>
       </>}
 
       {step === "installments" && (
-        <section aria-label="Pagamento da venda" className="space-y-4">
+        <section aria-label={`Pagamento ${ofNoun}`} className="space-y-4">
           <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-muted">
-            Venda total de {currencyFormatter.format(amount)}. Escolha como o cliente realizará o pagamento.
+            Total {ofNoun}: {currencyFormatter.format(amount)}. Escolha como o cliente realizará o pagamento.
           </p>
 
           {typeSale === "FREE_SAMPLE" ? (
@@ -1047,7 +1096,7 @@ export default function SaleForm({
         <section aria-label="Faturamento da venda" className="space-y-4">
           {typeSale === "FREE_SAMPLE" ? (
             <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-muted">
-              Amostra grátis não gera faturamento nem parcelas. Clique em {sale ? "Salvar alterações" : "Criar venda"} para finalizar.
+              Amostra grátis não gera faturamento nem parcelas. Clique em {submitLabel} para finalizar.
             </p>
           ) : (
             <>
@@ -1141,7 +1190,7 @@ export default function SaleForm({
           >
             Próximo
           </button>
-        ) : step === "installments" ? (
+        ) : step === "installments" && !isOrder ? (
           <button
             type="button"
             onClick={(event) => {
@@ -1160,7 +1209,7 @@ export default function SaleForm({
             disabled={saving}
             className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
           >
-            {saving ? "Salvando..." : sale ? "Salvar alterações" : "Criar venda"}
+            {saving ? "Salvando..." : submitLabel}
           </button>
         )}
       </div>
