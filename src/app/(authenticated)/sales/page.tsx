@@ -85,11 +85,12 @@ function getBusinessToday() {
   }).format(new Date());
 }
 
+function isInstallmentOverdue(installment: Installment) {
+  return !installment.isPaid && installment.dueDate < getBusinessToday();
+}
+
 function areInstallmentsOverdue(installments: Installment[]) {
-  const today = getBusinessToday();
-  return installments.some((installment) =>
-    !installment.isPaid && installment.dueDate < today,
-  );
+  return installments.some(isInstallmentOverdue);
 }
 
 export default function SalesPage() {
@@ -691,9 +692,16 @@ export default function SalesPage() {
                               </p>
                               <p className="text-xs text-muted">
                                 Vencimento: {getInstallmentDateLabel(installment.dueDate)}
-                                {installment.isPaid && installment.paidAt
-                                  ? ` · Paga em ${new Date(installment.paidAt).toLocaleDateString("pt-BR")}`
-                                  : " · Em aberto"}
+                                {installment.isPaid && installment.paidAt ? (
+                                  ` · Paga em ${new Date(installment.paidAt).toLocaleDateString("pt-BR")}`
+                                ) : isInstallmentOverdue(installment) ? (
+                                  <>
+                                    {" · "}
+                                    <span className="font-medium text-red-500">Em atraso</span>
+                                  </>
+                                ) : (
+                                  " · Em aberto"
+                                )}
                               </p>
                             </div>
                             {installment.isPaid ? (
