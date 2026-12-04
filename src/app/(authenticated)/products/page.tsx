@@ -138,15 +138,7 @@ export default function ProductsPage() {
     setDeletingProduct(product);
   }
 
-  function clearFilters() {
-    setSearchInput("");
-    setSearch("");
-    setCompanyFilter("");
-    setPage(1);
-  }
-
   const companyNames = new Map(companies.map((company) => [company.id, company.name]));
-  const hasActiveFilters = searchInput !== "" || companyFilter !== "";
 
   return (
     <section aria-label="Produtos" className="mx-auto w-full max-w-7xl">
@@ -178,15 +170,6 @@ export default function ProductsPage() {
               <option key={company.id} value={company.id}>{company.name}</option>
             ))}
           </select>
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="rounded-xl border border-border px-3 py-2 text-sm hover:bg-surface-muted"
-            >
-              Limpar filtros
-            </button>
-          )}
         </div>
       </div>
 
