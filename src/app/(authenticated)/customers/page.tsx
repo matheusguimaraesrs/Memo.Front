@@ -7,6 +7,7 @@ import Modal from "@/src/components/ui/Modal";
 import UpdateButton from "@/src/components/ui/UpdateButton";
 import { customersService } from "@/src/services/customers";
 import type { Customer, CustomerInput, CustomerPagedResponse } from "@/src/types/customer";
+import { maskCellPhone, maskCnpj } from "@/src/utils/masks";
 import CustomerForm from "./CustomerForm";
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
@@ -73,6 +74,8 @@ export default function CustomersPage() {
               <thead className="border-b border-border bg-surface-muted">
                 <tr>
                   <th scope="col" className="px-4 py-3">Nome</th>
+                  <th scope="col" className="px-4 py-3">CNPJ</th>
+                  <th scope="col" className="px-4 py-3">Contato</th>
                   <th scope="col" className="px-4 py-3">Endereço</th>
                   <th scope="col" className="px-4 py-3 text-right">Ações</th>
                 </tr>
@@ -81,6 +84,12 @@ export default function CustomersPage() {
                 {result.items.map((customer) => (
                   <tr key={customer.id} className="border-b border-border last:border-0">
                     <td className="px-4 py-3">{customer.name}</td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      {customer.cnpj ? maskCnpj(customer.cnpj) : "—"}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      {customer.contact ? maskCellPhone(customer.contact) : "—"}
+                    </td>
                     <td className="px-4 py-3">
                       {customer.address.street}, {customer.address.number},{" "}
                       {customer.address.neighborhood}, {customer.address.city}/

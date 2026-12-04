@@ -13,6 +13,7 @@ import {
   type CustomerAddress,
   type CustomerInput,
 } from "@/src/types/customer";
+import { applyMask, maskCellPhone, maskCnpj } from "@/src/utils/masks";
 
 interface CustomerFormProps {
   customer?: Customer;
@@ -31,6 +32,8 @@ const EMPTY_ADDRESS: CustomerAddress = {
 
 export default function CustomerForm({ customer, onSubmit, onCancel }: CustomerFormProps) {
   const nameId = useId();
+  const cnpjId = useId();
+  const contactId = useId();
   const postalCodeId = useId();
   const numberId = useId();
   const streetId = useId();
@@ -38,6 +41,8 @@ export default function CustomerForm({ customer, onSubmit, onCancel }: CustomerF
   const cityId = useId();
   const stateId = useId();
   const [name, setName] = useState(customer?.name ?? "");
+  const [cnpj, setCnpj] = useState(maskCnpj(customer?.cnpj ?? ""));
+  const [contact, setContact] = useState(maskCellPhone(customer?.contact ?? ""));
   const [address, setAddress] = useState<CustomerAddress>(
     customer?.address ?? EMPTY_ADDRESS,
   );
@@ -49,6 +54,8 @@ export default function CustomerForm({ customer, onSubmit, onCancel }: CustomerF
   const postalCodeLookupController = useRef<AbortController | null>(null);
   const lastLookedUpPostalCode = useRef<string | null>(null);
   const nameErrors = getFieldValidationErrors(fieldErrors, "Name");
+  const cnpjErrors = getFieldValidationErrors(fieldErrors, "Cnpj");
+  const contactErrors = getFieldValidationErrors(fieldErrors, "Contact");
   const postalCodeErrors = getFieldValidationErrors(fieldErrors, "PostalCode");
   const postalCodeFieldErrors = [
     ...postalCodeErrors,
@@ -156,12 +163,19 @@ export default function CustomerForm({ customer, onSubmit, onCancel }: CustomerF
 
     setSaving(true);
     try {
-      await onSubmit({ name: trimmedName, address: trimmedAddress });
+      await onSubmit({
+        name: trimmedName,
+        cnpj: cnpj.trim(),
+        contact: contact.trim(),
+        address: trimmedAddress,
+      });
     } catch (submitError: unknown) {
       if (submitError instanceof ApiError) {
         const validationErrors = submitError.validationErrors;
         const hasFieldErrors = [
           "Name",
+          "Cnpj",
+          "Contact",
           "PostalCode",
           "Number",
           "Street",
@@ -213,6 +227,51 @@ export default function CustomerForm({ customer, onSubmit, onCancel }: CustomerF
           className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary"
         />
         <FieldError id={`${nameId}-errors`} messages={nameErrors} />
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <label htmlFor={cnpjId} className="block text-sm font-medium">CNPJ</label>
+          <input
+            id={cnpjId}
+            name="cnpj"
+            required
+            placeholder="00.000.000/0000-00"
+            value={cnpj}
+            aria-invalid={cnpjErrors.length > 0}
+            aria-describedby={cnpjErrors.length > 0 ? `${cnpjId}-errors` : undefined}
+            onChange={(event) => {
+              setCnpj(applyMask(event.target, maskCnpj));
+              setFieldErrors((current) => clearFieldValidationErrors(current, "Cnpj"));
+            }}
+            disabled={saving}
+            className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary"
+          />
+          <FieldError id={`${cnpjId}-errors`} messages={cnpjErrors} />
+        </div>
+
+        <div className="space-y-2">
+          <label htmlFor={contactId} className="block text-sm font-medium">Contato</label>
+          <input
+            id={contactId}
+            name="contact"
+            required
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel-national"
+            placeholder="(00) 90000-0000"
+            value={contact}
+            aria-invalid={contactErrors.length > 0}
+            aria-describedby={contactErrors.length > 0 ? `${contactId}-errors` : undefined}
+            onChange={(event) => {
+              setContact(applyMask(event.target, maskCellPhone));
+              setFieldErrors((current) => clearFieldValidationErrors(current, "Contact"));
+            }}
+            disabled={saving}
+            className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-foreground outline-none focus:border-primary"
+          />
+          <FieldError id={`${contactId}-errors`} messages={contactErrors} />
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
