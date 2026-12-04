@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import CreateButton from "@/src/components/ui/CreateButton";
 import DataTable from "@/src/components/ui/DataTable";
 import DeleteButton from "@/src/components/ui/DeleteButton";
@@ -21,6 +21,7 @@ import type { Product } from "@/src/types/product";
 import type { Sale, SaleInput, SalePagedResponse } from "@/src/types/sale";
 import type { SaleItem } from "@/src/types/saleItem";
 import type { Seller } from "@/src/types/seller";
+import OpenSaleFromUrl from "./OpenSaleFromUrl";
 import SaleForm from "./SaleForm";
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
@@ -352,6 +353,10 @@ export default function SalesPage() {
 
   return (
     <section aria-label="Vendas" className="mx-auto w-full max-w-7xl">
+      <Suspense fallback={null}>
+        <OpenSaleFromUrl onOpen={(sale) => void openSaleDetails(sale)} />
+      </Suspense>
+
       <div className="mb-6 flex items-center justify-between gap-4">
         <CreateButton onClick={() => setCreateModalOpen(true)}>Nova venda</CreateButton>
       </div>

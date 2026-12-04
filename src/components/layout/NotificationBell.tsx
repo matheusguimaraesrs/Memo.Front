@@ -138,7 +138,7 @@ export default function NotificationBell() {
               {sales.map((sale) => (
                 <li key={sale.saleId} className="border-b border-border last:border-0">
                   <Link
-                    href="/sales"
+                    href={`/sales?venda=${encodeURIComponent(sale.saleId)}`}
                     onClick={() => setOpenedAt(null)}
                     className="block space-y-1 px-4 py-3 text-sm hover:bg-surface-muted"
                   >
