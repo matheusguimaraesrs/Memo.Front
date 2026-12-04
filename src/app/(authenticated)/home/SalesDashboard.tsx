@@ -407,6 +407,14 @@ export default function SalesDashboard() {
     : "";
   const visiblePaidPoints = paidPoints.filter((point) => point.value > 0);
   const visibleUnpaidPoints = unpaidPoints.filter((point) => point.value > 0);
+  // Valores iguais ou muito próximos sobrepõem os marcadores; eles são afastados para os dois aparecerem.
+  const overlappingX = new Set(
+    paidPoints
+      .filter((point, index) => point.value > 0 && unpaidPoints[index].value > 0 &&
+        Math.abs(point.y - unpaidPoints[index].y) < 8)
+      .map((point) => point.x),
+  );
+  const getOverlapShift = (x: number) => (overlappingX.has(x) ? 5 : 0);
   const tooltipWidth = 184;
   const tooltipHeight = 68;
   const tooltipX = hoveredPoint
@@ -562,7 +570,7 @@ export default function SalesDashboard() {
                   {visiblePaidPoints.map((point) => (
                     <g key={`paid-${point.x}-${point.y}`}>
                       <circle
-                        cx={point.x}
+                        cx={point.x - getOverlapShift(point.x)}
                         cy={point.y}
                         r="10"
                         fill="transparent"
@@ -576,7 +584,7 @@ export default function SalesDashboard() {
                         onBlur={() => setHoveredPoint(null)}
                       />
                       <circle
-                        cx={point.x}
+                        cx={point.x - getOverlapShift(point.x)}
                         cy={point.y}
                         r="3.5"
                         fill="#10b981"
@@ -589,7 +597,7 @@ export default function SalesDashboard() {
                   {visibleUnpaidPoints.map((point) => (
                     <g key={`unpaid-${point.x}-${point.y}`}>
                       <circle
-                        cx={point.x}
+                        cx={point.x + getOverlapShift(point.x)}
                         cy={point.y}
                         r="10"
                         fill="transparent"
@@ -603,7 +611,7 @@ export default function SalesDashboard() {
                         onBlur={() => setHoveredPoint(null)}
                       />
                       <circle
-                        cx={point.x}
+                        cx={point.x + getOverlapShift(point.x)}
                         cy={point.y}
                         r="3.5"
                         fill="#3b82f6"

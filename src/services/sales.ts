@@ -22,6 +22,10 @@ export const salesService = {
     return api.put<void>(`/sales/${encodeURIComponent(id)}`, data);
   },
 
+  cancel(id: string) {
+    return api.post<void>(`/sales/${encodeURIComponent(id)}/cancel`, {});
+  },
+
   delete(id: string) {
     return api.delete(`/sales/${encodeURIComponent(id)}`);
   },

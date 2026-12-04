@@ -112,6 +112,9 @@ export default function SalesPage() {
   const [installmentActionError, setInstallmentActionError] = useState<string | null>(null);
   const [installmentActionId, setInstallmentActionId] = useState<string | null>(null);
   const detailsRequestId = useRef(0);
+  const [cancellingSale, setCancellingSale] = useState<Sale | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const [deletingSale, setDeletingSale] = useState<Sale | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -339,6 +342,26 @@ export default function SalesPage() {
     }
   }
 
+  function openCancelConfirmation(sale: Sale) {
+    setCancelError(null);
+    setCancellingSale(sale);
+  }
+
+  async function handleCancelSale() {
+    if (!cancellingSale) return;
+    setCancelling(true);
+    setCancelError(null);
+    try {
+      await salesService.cancel(cancellingSale.id);
+      setCancellingSale(null);
+      setRefreshKey((key) => key + 1);
+    } catch (requestError: unknown) {
+      setCancelError(requestError instanceof Error ? requestError.message : "Não foi possível cancelar a venda.");
+    } finally {
+      setCancelling(false);
+    }
+  }
+
   function openDeleteConfirmation(sale: Sale) {
     setDeleteError(null);
     setDeletingSale(sale);
@@ -413,12 +436,16 @@ export default function SalesPage() {
                   className="cursor-pointer border-b border-border last:border-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   <td className="whitespace-nowrap px-4 py-3">{getSaleDateLabel(sale.saleDate)}</td>
-                  <td className="whitespace-nowrap px-4 py-3">{getSaleDueDateLabel(sale)}</td>
+                  <td className="whitespace-nowrap px-4 py-3">{sale.isCancelled ? "—" : getSaleDueDateLabel(sale)}</td>
                   <td className="whitespace-nowrap px-4 py-3">
                     {sale.invoice?.invoiceNumber ?? "—"}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3">
-                    {sale.invoice ? (
+                    {sale.isCancelled ? (
+                      <span className="inline-flex rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-muted">
+                        Cancelada
+                      </span>
+                    ) : sale.invoice ? (
                       <span
                         className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
                           sale.isPaid
@@ -452,11 +479,23 @@ export default function SalesPage() {
                   <td className="whitespace-nowrap px-4 py-3 text-right">{currencyFormatter.format(sale.commission)}</td>
                   <td className="px-4 py-2">
                     <div className="flex justify-end gap-1">
-                      <UpdateButton
-                        label={`Alterar venda de ${customerNames.get(sale.customerId) ?? "cliente"}`}
-                        onClick={() => void openEditSale(sale)}
-                        disabled={loadingSaleId !== null}
-                      />
+                      {!sale.isCancelled && !sale.isPaid && !sale.isPartiallyPaid && (
+                        <button
+                          type="button"
+                          aria-label={`Cancelar venda de ${customerNames.get(sale.customerId) ?? "cliente"}`}
+                          onClick={() => openCancelConfirmation(sale)}
+                          className="rounded-lg px-2 py-1.5 text-xs text-red-600 hover:bg-surface-muted"
+                        >
+                          Cancelar
+                        </button>
+                      )}
+                      {!sale.isCancelled && (
+                        <UpdateButton
+                          label={`Alterar venda de ${customerNames.get(sale.customerId) ?? "cliente"}`}
+                          onClick={() => void openEditSale(sale)}
+                          disabled={loadingSaleId !== null}
+                        />
+                      )}
                       <DeleteButton
                         label={`Excluir venda de ${customerNames.get(sale.customerId) ?? "cliente"}`}
                         onClick={() => openDeleteConfirmation(sale)}
@@ -540,6 +579,12 @@ export default function SalesPage() {
               </p>
             )}
 
+            {viewingSale.isCancelled && (
+              <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm font-medium">
+                Venda cancelada. As parcelas foram anuladas e ela não entra nos totais.
+              </p>
+            )}
+
             <dl className="grid gap-4 text-sm sm:grid-cols-2">
               <div>
                 <dt className="text-muted">Faturamento</dt>
@@ -587,6 +632,10 @@ export default function SalesPage() {
                 <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-muted">
                   Amostra grátis não gera faturamento nem parcelas.
                 </p>
+              ) : viewingSale.isCancelled ? (
+                <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-muted">
+                  A venda foi cancelada sem faturamento.
+                </p>
               ) : (
                 <div className="space-y-3">
                   <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm text-muted">
@@ -605,7 +654,7 @@ export default function SalesPage() {
                   </button>
                 </div>
               )}
-              {viewingSale.typeSale === "SALE" && (
+              {viewingSale.typeSale === "SALE" && !viewingSale.isCancelled && (
                 <p className="text-xs text-muted">
                   {viewingSale.installmentCount === 1
                     ? viewingCashDueDate
@@ -654,7 +703,7 @@ export default function SalesPage() {
               </div>
             )}
 
-            {!detailsLoading && !detailsError && viewingInstallments && (
+            {!detailsLoading && !detailsError && !viewingSale.isCancelled && viewingInstallments && (
               <section className="space-y-3 border-t border-border pt-4">
                 <h3 className="font-semibold">Parcelas</h3>
                 {installmentActionError && (
@@ -734,6 +783,66 @@ export default function SalesPage() {
                 <span>Comissão</span>
                 <span>{currencyFormatter.format(viewingSale.commission)}</span>
               </div>
+            </div>
+
+            {!viewingSale.isCancelled && !detailsLoading && !detailsError && viewingInstallments && (
+              <div className="flex justify-end border-t border-border pt-4">
+                {viewingInstallments.some((installment) => installment.isPaid) ? (
+                  <p className="text-xs text-muted">Para cancelar a venda, desmarque antes as parcelas pagas.</p>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const saleToCancel = viewingSale;
+                      closeSaleDetails();
+                      openCancelConfirmation(saleToCancel);
+                    }}
+                    className="rounded-xl px-4 py-2 text-sm text-red-600 hover:bg-surface-muted"
+                  >
+                    Cancelar venda
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+      <Modal
+        open={cancellingSale !== null}
+        title="Cancelar venda"
+        onClose={() => { if (!cancelling) setCancellingSale(null); }}
+      >
+        {cancellingSale && (
+          <div className="space-y-5">
+            <p>
+              Deseja realmente cancelar a venda de{" "}
+              <strong>{customerNames.get(cancellingSale.customerId) ?? "cliente"}</strong>
+              {" "}de {getSaleDateLabel(cancellingSale.saleDate)}?
+            </p>
+            <p className="text-sm text-muted">
+              As parcelas serão anuladas e, se a venda veio de um pedido, ele também ficará cancelado.
+              Essa ação não pode ser desfeita.
+            </p>
+            {cancelError && (
+              <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{cancelError}</p>
+            )}
+            <div className="flex justify-end gap-3 border-t border-border pt-4">
+              <button
+                type="button"
+                onClick={() => setCancellingSale(null)}
+                disabled={cancelling}
+                className="rounded-xl border border-border px-4 py-2 text-sm hover:bg-surface-muted disabled:opacity-50"
+              >
+                Voltar
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCancelSale()}
+                disabled={cancelling}
+                className="rounded-xl bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                {cancelling ? "Cancelando..." : "Cancelar venda"}
+              </button>
             </div>
           </div>
         )}

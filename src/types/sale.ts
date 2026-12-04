@@ -29,6 +29,7 @@ export interface Sale {
   isPaid: boolean;
   isFullLoad: boolean;
   totalWeightKg: number;
+  isCancelled: boolean;
 }
 
 export interface SaleInput {
