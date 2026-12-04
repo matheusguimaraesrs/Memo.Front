@@ -10,8 +10,7 @@ import { confirmDiscardChanges } from "@/src/utils/unsavedChanges";
 export default function Header() {
   const pathname = usePathname();
   const item = getActiveNavigationItem(pathname);
-  // Algumas páginas têm no cabeçalho um título diferente do nome no menu.
-  const title = item ? ("headerTitle" in item ? item.headerTitle : item.label) : "Memo";
+  const title = item?.label ?? "Memo";
   const tabs = item && "tabs" in item ? item.tabs : null;
 
   return (

@@ -1,5 +1,13 @@
 export const navigationItems = [
-  { href: "/home", label: "Visão geral", headerTitle: "Desempenho de vendas", icon: "dashboard" },
+  {
+    href: "/home",
+    label: "Visão geral",
+    icon: "dashboard",
+    tabs: [
+      { href: "/home", label: "Desempenho de vendas" },
+      { href: "/home/geographic-intelligence", label: "Inteligência geográfica" },
+    ],
+  },
   {
     href: "/orders",
     label: "Pedidos",

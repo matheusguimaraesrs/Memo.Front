@@ -2,15 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { dashboardService } from "@/src/services/dashboard";
-import type { MonthlySales, MonthlySalesEntry } from "@/src/types/dashboard";
+import type { MonthlySales } from "@/src/types/dashboard";
 import { formatCurrency } from "@/src/utils/pricing";
 import { getMonthName } from "./monthName";
 
 type Measure = "amount" | "count";
-type SeriesKey = Exclude<keyof MonthlySalesEntry, "month">;
+type SeriesKey = "billed" | "paid" | "cancelled";
 
 const SERIES: { key: SeriesKey; label: string; color: string }[] = [
-  { key: "orders", label: "Pedidos", color: "var(--series-orders)" },
   { key: "billed", label: "Faturados", color: "var(--series-billed)" },
   { key: "paid", label: "Pagos", color: "var(--series-paid)" },
   { key: "cancelled", label: "Cancelados", color: "var(--series-cancelled)" },
@@ -129,7 +128,7 @@ export default function MonthlySalesChart() {
                     {SERIES.map((series) => {
                       const value = month[series.key][measure];
                       return (
-                        <div key={series.key} className="relative w-1.5 overflow-hidden rounded-full bg-surface-muted">
+                        <div key={series.key} className="relative w-2 overflow-hidden rounded-full bg-surface-muted">
                           {value > 0 && (
                             <div
                               className="absolute inset-x-0 bottom-0 min-h-1.5 rounded-full"

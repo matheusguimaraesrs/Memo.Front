@@ -7,8 +7,7 @@ import SalesRankings from "./SalesRankings";
 
 export default function HomePage() {
   return (
-    <section aria-label="Visão geral" className="mx-auto w-full max-w-7xl">
-      <h2 className="mb-4 text-2xl font-bold tracking-tight">Desempenho de vendas</h2>
+    <section aria-label="Desempenho de vendas" className="mx-auto w-full max-w-7xl">
       <div className="flex flex-col gap-4 lg:flex-row">
         <SalesPerformanceCard />
         <DollarQuoteCard />
