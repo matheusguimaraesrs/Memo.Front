@@ -1,5 +1,5 @@
 export const navigationItems = [
-  { href: "/home", label: "Início", icon: "dashboard" },
+  { href: "/home", label: "Visão geral", headerTitle: "Desempenho de vendas", icon: "dashboard" },
   { href: "/sales", label: "Vendas", icon: "sales" },
   { href: "/customers", label: "Clientes", icon: "users" },
   { href: "/products", label: "Produtos", icon: "package" },

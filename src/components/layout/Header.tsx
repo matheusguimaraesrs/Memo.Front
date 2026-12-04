@@ -7,7 +7,9 @@ import ThemeSelector from "@/src/components/layout/ThemeSelector";
 
 export default function Header() {
   const pathname = usePathname();
-  const title = getActiveNavigationItem(pathname)?.label ?? "Memo";
+  const item = getActiveNavigationItem(pathname);
+  // Algumas páginas têm no cabeçalho um título diferente do nome no menu.
+  const title = item ? ("headerTitle" in item ? item.headerTitle : item.label) : "Memo";
 
   return (
     <header className="sticky top-0 z-10 ml-3 flex h-16 shrink-0 items-center justify-between rounded-l-2xl border border-border bg-surface px-6 shadow-sm">
