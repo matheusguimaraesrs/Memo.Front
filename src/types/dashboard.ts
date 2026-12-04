@@ -14,6 +14,9 @@ export interface SalesPerformance {
   orders: number;
   previousOrders: number;
   monthlyOrderAverage: number;
+  cancelledOrders: number;
+  previousCancelledOrders: number;
+  monthlyCancelledAverage: number;
 }
 
 export interface RevenueShare {
