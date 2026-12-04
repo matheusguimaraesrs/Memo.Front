@@ -114,7 +114,7 @@ export default function SalesRankings() {
       </RankingCard>
 
       <RankingCard
-        title="Mais vendidos"
+        title="Ranking dos produtos"
         aside={rankings.products.length > TOP_PRODUCTS && (
           <button type="button" onClick={() => setShowAllProducts(true)} className="text-blue-500 hover:underline">
             Ver todos <span aria-hidden="true">›</span>
@@ -128,10 +128,17 @@ export default function SalesRankings() {
 
       <Modal
         open={showAllProducts}
-        title={`Mais vendidos em ${rankings.year}`}
+        title={`Ranking dos produtos em ${rankings.year}`}
         onClose={() => setShowAllProducts(false)}
       >
-        <ProductList products={rankings.products} />
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Ranking dos produtos"
+          className="max-h-[min(60dvh,28rem)] overflow-y-auto pr-3 [scrollbar-color:var(--muted)_transparent] [scrollbar-width:thin]"
+        >
+          <ProductList products={rankings.products} />
+        </div>
       </Modal>
     </div>
   );
