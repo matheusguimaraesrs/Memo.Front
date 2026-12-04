@@ -74,8 +74,18 @@ function areInstallmentsPartiallyPaid(installments: Installment[]) {
     installments.some((installment) => !installment.isPaid);
 }
 
+// Mesma regra do backend: o dia do vencimento segue o horário de Brasília.
+function getBusinessToday() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
 function areInstallmentsOverdue(installments: Installment[]) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getBusinessToday();
   return installments.some((installment) =>
     !installment.isPaid && installment.dueDate < today,
   );
