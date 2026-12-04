@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { companiesService } from "@/src/services/companies";
 import type { Company } from "@/src/types/company";
+import { confirmDiscardChanges, setUnsavedChanges } from "@/src/utils/unsavedChanges";
 import PriceTableEditor from "./PriceTableEditor";
 
 export default function PriceTablesPage() {
@@ -34,20 +35,24 @@ export default function PriceTablesPage() {
 
   // Evita perder preços digitados ao fechar ou recarregar a página.
   useEffect(() => {
+    setUnsavedChanges(dirty);
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    return () => {
+      setUnsavedChanges(false);
+      window.removeEventListener("beforeunload", warn);
+    };
   }, [dirty]);
 
   function selectCompany(nextCompanyId: string) {
-    if (dirty && !window.confirm("Descartar as alterações não salvas?")) return;
+    if (!confirmDiscardChanges()) return;
     setDirty(false);
     setCompanyId(nextCompanyId);
   }
 
   return (
-    <section aria-label="Tabelas de preço" className="mx-auto w-full max-w-7xl space-y-6">
+    <section aria-label="Tabelas de preços" className="mx-auto w-full max-w-7xl space-y-6">
       <select
         aria-label="Empresa"
         value={companyId}

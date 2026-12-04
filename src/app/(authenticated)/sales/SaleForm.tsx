@@ -729,7 +729,7 @@ export default function SaleForm({
         {prices && !prices.error && !priceTable && (
           <p className="text-sm text-muted">
             Esta empresa não possui tabela de preços.{" "}
-            <Link href="/price-tables" className="text-primary underline">Cadastrar tabela</Link>.
+            <Link href="/products/price-tables" className="text-primary underline">Cadastrar tabela</Link>.
           </p>
         )}
         {priceTable && unavailableCount > 0 && (

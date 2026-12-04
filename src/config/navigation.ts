@@ -2,8 +2,15 @@ export const navigationItems = [
   { href: "/home", label: "Visão geral", headerTitle: "Desempenho de vendas", icon: "dashboard" },
   { href: "/sales", label: "Vendas", icon: "sales" },
   { href: "/customers", label: "Clientes", icon: "users" },
-  { href: "/products", label: "Produtos", icon: "package" },
-  { href: "/price-tables", label: "Tabelas de preço", icon: "tag" },
+  {
+    href: "/products",
+    label: "Produtos",
+    icon: "package",
+    tabs: [
+      { href: "/products", label: "Produtos" },
+      { href: "/products/price-tables", label: "Tabelas de preços" },
+    ],
+  },
   { href: "/companies", label: "Empresas", icon: "building" },
   { href: "/sellers", label: "Vendedores", icon: "seller" },
 ] as const;
