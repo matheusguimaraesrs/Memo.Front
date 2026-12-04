@@ -1,9 +1,28 @@
-import type { SaleCashFlowEntry, SalesPerformance, SalesRankings } from "../types/dashboard";
+import type {
+  MonthlySales,
+  SaleCashFlowEntry,
+  SalesGoals,
+  SalesGoalsInput,
+  SalesPerformance,
+  SalesRankings,
+} from "../types/dashboard";
 import { api } from "./api";
 
 export const dashboardService = {
   getSalesPerformance() {
     return api.get<SalesPerformance>("/dashboard/sales-performance");
+  },
+
+  getMonthlySales() {
+    return api.get<MonthlySales>("/dashboard/monthly-sales");
+  },
+
+  getSalesGoals() {
+    return api.get<SalesGoals>("/dashboard/sales-goals");
+  },
+
+  saveSalesGoals(data: SalesGoalsInput) {
+    return api.put<void>("/dashboard/sales-goals", data);
   },
 
   getSalesRankings() {

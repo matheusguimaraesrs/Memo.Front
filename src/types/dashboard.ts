@@ -19,6 +19,41 @@ export interface SalesPerformance {
   monthlyCancelledAverage: number;
 }
 
+export interface SalesTotal {
+  count: number;
+  amount: number;
+}
+
+export interface MonthlySalesEntry {
+  month: number;
+  orders: SalesTotal;
+  billed: SalesTotal;
+  paid: SalesTotal;
+  cancelled: SalesTotal;
+}
+
+export interface MonthlySales {
+  year: number;
+  months: MonthlySalesEntry[];
+}
+
+export interface SalesGoals {
+  year: number;
+  month: number;
+  day: number;
+  daysInMonth: number;
+  monthGoal: number | null;
+  monthAchieved: number;
+  /** Doze vezes a meta mensal. */
+  yearGoal: number | null;
+  yearAchieved: number;
+}
+
+export interface SalesGoalsInput {
+  year: number;
+  monthlyAmount: number | null;
+}
+
 export interface RevenueShare {
   id: string;
   name: string | null;

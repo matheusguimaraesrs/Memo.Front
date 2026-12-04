@@ -18,6 +18,10 @@
   --sidebar-muted: #b9cad8;
   --sidebar-hover: #24445e;
   --sidebar-active: #339bd2;
+  --series-orders: #257de0;
+  --series-billed: #c77c02;
+  --series-paid: #00936f;
+  --series-cancelled: #e34948;
 }
 
 @theme inline {
@@ -59,6 +63,10 @@
   --sidebar-muted: #aabbca;
   --sidebar-hover: #294b67;
   --sidebar-active: #51b4e3;
+  --series-orders: #338ced;
+  --series-billed: #c98500;
+  --series-paid: #00b894;
+  --series-cancelled: #d64550;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -80,6 +88,10 @@
     --sidebar-muted: #aabbca;
     --sidebar-hover: #294b67;
     --sidebar-active: #51b4e3;
+    --series-orders: #338ced;
+    --series-billed: #c98500;
+    --series-paid: #00b894;
+    --series-cancelled: #d64550;
   }
 }
 
