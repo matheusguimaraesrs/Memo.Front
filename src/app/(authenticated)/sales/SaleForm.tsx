@@ -11,7 +11,7 @@ import type { Seller } from "@/src/types/seller";
 import type { Installment } from "@/src/types/installment";
 import type { PriceTable } from "@/src/types/priceTable";
 import { priceTablesService } from "@/src/services/priceTables";
-import { formatWeight, getAppliedTierLabel, getUnitPrice } from "@/src/utils/pricing";
+import { formatWeight, getAppliedTierLabel, getUnitPrice, requiresFullLoad } from "@/src/utils/pricing";
 import FieldError from "@/src/components/ui/FieldError";
 import {
   ApiError,
@@ -211,6 +211,7 @@ export default function SaleForm({
       tierStartsKg: priceTable!.tierStartsKg,
       tierPrices: price.tierPrices,
       fullLoadPrice: price.fullLoadPrice,
+      fullLoadFromKg: priceTable!.fullLoadFromKg,
     };
   }
 
@@ -243,6 +244,13 @@ export default function SaleForm({
     if (typeSale === "FREE_SAMPLE") return 0;
     return Math.round(getQuantity(item.quantity) * getItemUnitPrice(item.productId) * 100) / 100;
   }
+
+  const fullLoadMissing = typeSale !== "FREE_SAMPLE" && !isFullLoad && items.some((item) => {
+    const data = getItemData(item.productId);
+    return data !== null && requiresFullLoad(data, totalWeightKg);
+  });
+  const fullLoadMessage =
+    `O pedido tem ${formatWeight(totalWeightKg)} e passa do teto das faixas de peso. Marque "Carga fechada".`;
 
   const amount = items.reduce((total, item) => total + getItemSubtotal(item), 0);
   const commission = selectedCompany
@@ -357,6 +365,10 @@ export default function SaleForm({
     }
     if (items.some((item) => getItemData(item.productId) === null)) {
       setError("Há produtos sem preço ou peso cadastrado. Remova-os ou complete o cadastro.");
+      return;
+    }
+    if (fullLoadMissing) {
+      setError(fullLoadMessage);
       return;
     }
 
@@ -890,6 +902,7 @@ export default function SaleForm({
           />
           Carga fechada
         </label>
+        {fullLoadMissing && <p role="alert" className="text-sm text-red-600">{fullLoadMessage}</p>}
 
         <div className="space-y-2 rounded-xl bg-surface-muted p-4 text-sm">
           <div className="flex justify-between gap-4 text-muted">

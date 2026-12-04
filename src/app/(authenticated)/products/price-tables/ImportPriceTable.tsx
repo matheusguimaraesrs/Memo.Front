@@ -181,7 +181,7 @@ export default function ImportPriceTable({
                           <th scope="col" className="px-3 py-2">Produto</th>
                           {preview.tierStartsKg.map((start, index) => (
                             <th key={start} scope="col" className="w-26 px-3 py-2">
-                              {getTierLabel(preview.tierStartsKg, index)}
+                              {getTierLabel(preview.tierStartsKg, index, preview.fullLoadFromKg)}
                             </th>
                           ))}
                           <th scope="col" className="w-26 px-3 py-2">Carga fechada</th>

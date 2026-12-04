@@ -41,9 +41,13 @@ export function getUnitPrice(schedule: PriceSchedule, orderWeightKg: number, isF
     : schedule.tierPrices[getTierIndex(schedule.tierStartsKg, orderWeightKg)];
 }
 
-export function getTierLabel(tierStartsKg: number[], index: number) {
+export function requiresFullLoad(schedule: PriceSchedule, orderWeightKg: number) {
+  return schedule.fullLoadFromKg !== null && orderWeightKg >= schedule.fullLoadFromKg;
+}
+
+export function getTierLabel(tierStartsKg: number[], index: number, fullLoadFromKg: number | null = null) {
   const start = tierStartsKg[index];
-  const next = tierStartsKg[index + 1];
+  const next = tierStartsKg[index + 1] ?? fullLoadFromKg ?? undefined;
   if (next === undefined) return index === 0 ? "Qualquer peso" : `A partir de ${formatWeight(start)}`;
   // Com limites inteiros, mostra "300 a 599 kg" como na tabela impressa.
   const end = Number.isInteger(next) ? formatWeight(next - 1) : `menos de ${formatWeight(next)}`;
@@ -51,7 +55,11 @@ export function getTierLabel(tierStartsKg: number[], index: number) {
 }
 
 export function getAppliedTierLabel(schedule: PriceSchedule, orderWeightKg: number, isFullLoad: boolean) {
-  return isFullLoad
-    ? "Carga fechada"
-    : getTierLabel(schedule.tierStartsKg, getTierIndex(schedule.tierStartsKg, orderWeightKg));
+  if (isFullLoad) return "Carga fechada";
+  if (requiresFullLoad(schedule, orderWeightKg)) return "Acima do teto: exige carga fechada";
+  return getTierLabel(
+    schedule.tierStartsKg,
+    getTierIndex(schedule.tierStartsKg, orderWeightKg),
+    schedule.fullLoadFromKg,
+  );
 }

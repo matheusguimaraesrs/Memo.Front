@@ -28,6 +28,8 @@ interface Draft {
   name: string;
   referenceMonth: string;
   tiers: TierDraft[];
+  /** Último peso aceito pela última faixa, como na tabela impressa; vazio se não há teto. */
+  ceiling: string;
   prices: PriceDrafts;
 }
 
@@ -54,6 +56,7 @@ function createDraft(table: PriceTable | null): Draft {
     referenceMonth: table?.referenceMonth.slice(0, 7) ??
       `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`,
     tiers,
+    ceiling: table?.fullLoadFromKg ? formatDecimalInput(table.fullLoadFromKg - 1) : "",
     prices,
   };
 }
@@ -100,6 +103,8 @@ export default function PriceTableEditor({ companyId, onDirtyChange }: PriceTabl
   if (!draft) return <p role="status">Carregando tabela de preços...</p>;
 
   const tierStarts = draft.tiers.map((tier) => parseDecimal(tier.start));
+  const ceiling = draft.ceiling.trim() ? parseDecimal(draft.ceiling) : null;
+  const fullLoadFromKg = ceiling === null || Number.isNaN(ceiling) ? null : ceiling + 1;
   const columns = [...draft.tiers.map((tier) => tier.key), FULL_LOAD];
   const productsByLine = Map.groupBy(products, (product) => product.line);
 
@@ -121,7 +126,7 @@ export default function PriceTableEditor({ companyId, onDirtyChange }: PriceTabl
     const start = tierStarts[index];
     const next = tierStarts[index + 1];
     if (Number.isNaN(start) || (next !== undefined && Number.isNaN(next))) return `Faixa ${index + 1}`;
-    return getTierLabel(tierStarts, index);
+    return getTierLabel(tierStarts, index, fullLoadFromKg);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -136,6 +141,11 @@ export default function PriceTableEditor({ companyId, onDirtyChange }: PriceTabl
     }
     if (tierStarts.some((start, index) => Number.isNaN(start) || (index > 0 && start <= tierStarts[index - 1]))) {
       setError("As faixas de peso devem ser preenchidas em ordem crescente.");
+      return;
+    }
+
+    if (ceiling !== null && !(Number.isInteger(ceiling) && ceiling >= tierStarts[tierStarts.length - 1])) {
+      setError("O teto da última faixa deve ser um peso inteiro, a partir do início dela.");
       return;
     }
 
@@ -162,6 +172,7 @@ export default function PriceTableEditor({ companyId, onDirtyChange }: PriceTabl
         name: draft.name.trim(),
         referenceMonth: `${draft.referenceMonth}-01`,
         tierStartsKg: tierStarts,
+        fullLoadFromKg,
         items,
       });
       setExists(true);
@@ -245,8 +256,20 @@ export default function PriceTableEditor({ companyId, onDirtyChange }: PriceTabl
             Adicionar faixa
           </button>
         </div>
+        <label className="flex flex-wrap items-center gap-2 text-sm">
+          Última faixa vai até (kg)
+          <input
+            inputMode="decimal"
+            placeholder="Sem teto"
+            value={draft.ceiling}
+            onChange={(event) => change({ ceiling: event.target.value })}
+            disabled={saving}
+            className={`w-28 ${inputClassName}`}
+          />
+        </label>
         <p className="text-xs text-muted">
-          O peso total do pedido define a faixa. Carga fechada é marcada na própria venda.
+          O peso total do pedido define a faixa. Carga fechada é marcada na própria venda e é obrigatória acima do
+          teto.
         </p>
       </fieldset>
 
