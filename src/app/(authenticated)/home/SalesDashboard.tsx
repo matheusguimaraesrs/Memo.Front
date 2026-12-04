@@ -160,46 +160,65 @@ function getTotal(entries: SaleCashFlowEntry[], date: Date, period: Period) {
     .reduce((total, bucket) => total + bucket.paid + bucket.unpaid, 0);
 }
 
-// Sem valor anterior não existe percentual de crescimento.
+function shiftDate(date: Date, period: Period, steps: number) {
+  const year = date.getFullYear();
+  const month = date.getMonth();
+  const day = date.getDate();
+  if (period === "month") return new Date(year, month - steps, 1);
+  return new Date(year, month, day - steps * (period === "week" ? 7 : 1));
+}
+
+// Não existe percentual sobre zero, então a base é o último período anterior que teve valor.
+function findPreviousValue(
+  entries: SaleCashFlowEntry[],
+  date: Date,
+  period: Period,
+  getValue: (bucket: ChartBucket) => number,
+) {
+  const entryTimes = entries
+    .map((entry) => (entry.isPaid && entry.paidAt ? new Date(entry.paidAt) : parseDateOnly(entry.dueDate))?.getTime())
+    .filter((time): time is number => time !== undefined && !Number.isNaN(time));
+  if (entryTimes.length === 0) return null;
+
+  // Um ano de folga cobre o período que começa antes do primeiro lançamento.
+  const limit = new Date(Math.min(...entryTimes));
+  limit.setFullYear(limit.getFullYear() - 1);
+
+  for (let steps = 1; ; steps += 1) {
+    const previousDate = shiftDate(date, period, steps);
+    if (previousDate < limit) return null;
+    const value = buildChartBuckets(entries, previousDate, period)
+      .reduce((total, bucket) => total + getValue(bucket), 0);
+    if (value > 0) return value;
+  }
+}
+
 function getRatio(current: number, previous: number) {
-  return previous === 0 ? null : Math.round(((current - previous) / previous) * 1000) / 1000;
+  return Math.round(((current - previous) / previous) * 1000) / 1000;
 }
 
-// Total do período selecionado contra o período anterior.
+// Total do período selecionado contra o anterior. Sem histórico, a razão é nula.
+// Na visão anual a comparação é mensal: o mês atual contra o anterior.
 function getGrowth(entries: SaleCashFlowEntry[], referenceDate: Date, period: Period) {
-  const year = referenceDate.getFullYear();
-  const month = referenceDate.getMonth();
-  const day = referenceDate.getDate();
-  const previous = {
-    year: { date: new Date(year - 1, 0, 1), description: `vs. ${year - 1}` },
-    month: { date: new Date(year, month - 1, 1), description: "vs. mês anterior" },
-    week: { date: new Date(year, month, day - 7), description: "vs. semana anterior" },
-    day: { date: new Date(year, month, day - 1), description: "vs. ontem" },
-  }[period];
+  const comparedPeriod: Period = period === "year" ? "month" : period;
+  const current = getTotal(entries, referenceDate, comparedPeriod);
+  const previous = findPreviousValue(entries, referenceDate, comparedPeriod, (bucket) => bucket.paid + bucket.unpaid);
+  if (previous === null) return current > 0 ? { ratio: null } : null;
 
-  const ratio = getRatio(
-    getTotal(entries, referenceDate, period),
-    getTotal(entries, previous.date, period),
-  );
-  return ratio === null ? null : { ratio, description: previous.description };
+  return { ratio: getRatio(current, previous) };
 }
 
-// Um ponto do gráfico contra o anterior: mês a mês na visão anual, dia a dia nas demais.
+// Um ponto do gráfico contra o anterior: por mês na visão anual, por dia nas demais.
 function getPointGrowth(
   entries: SaleCashFlowEntry[],
   bucket: ChartBucket,
   period: Period,
   series: "paid" | "unpaid",
 ) {
-  const { date } = bucket;
-  const previousDate = period === "year"
-    ? new Date(date.getFullYear(), date.getMonth() - 1, 1)
-    : new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1);
   const bucketPeriod: Period = period === "year" ? "month" : "day";
-  const previous = buildChartBuckets(entries, previousDate, bucketPeriod)
-    .reduce((total, item) => total + item[series], 0);
+  const previous = findPreviousValue(entries, bucket.date, bucketPeriod, (item) => item[series]);
 
-  return getRatio(bucket[series], previous);
+  return { ratio: previous === null ? null : getRatio(bucket[series], previous) };
 }
 
 function formatRatio(ratio: number) {
@@ -207,7 +226,11 @@ function formatRatio(ratio: number) {
   return `${arrow}${percentFormatter.format(Math.abs(ratio))}`;
 }
 
-function GrowthBadge({ ratio, description }: { ratio: number; description: string }) {
+function GrowthBadge({ ratio }: { ratio: number | null }) {
+  if (ratio === null) {
+    return <span className="rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-muted">Novo</span>;
+  }
+
   const style = ratio > 0
     ? "bg-emerald-500/10 text-emerald-500"
     : ratio < 0
@@ -216,13 +239,10 @@ function GrowthBadge({ ratio, description }: { ratio: number; description: strin
   const label = ratio > 0 ? "Alta de" : ratio < 0 ? "Queda de" : "Estável:";
 
   return (
-    <span className="flex items-center gap-2">
-      <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${style}`}>
-        {ratio !== 0 && <span aria-hidden="true" className="text-[9px]">{ratio > 0 ? "▲" : "▼"}</span>}
-        <span className="sr-only">{label} </span>
-        {percentFormatter.format(Math.abs(ratio))}
-      </span>
-      <span className="text-xs text-muted">{description}</span>
+    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${style}`}>
+      {ratio !== 0 && <span aria-hidden="true" className="text-[9px]">{ratio > 0 ? "▲" : "▼"}</span>}
+      <span className="sr-only">{label} </span>
+      {percentFormatter.format(Math.abs(ratio))}
     </span>
   );
 }
@@ -376,9 +396,10 @@ export default function SalesDashboard() {
     ? buckets[(hoveredPoint.series === "paid" ? paidPoints : unpaidPoints)
       .findIndex((point) => point.x === hoveredPoint.point.x)]
     : undefined;
-  const tooltipRatio = hoveredPoint && hoveredBucket
+  const tooltipGrowth = hoveredPoint && hoveredBucket
     ? getPointGrowth(entries, hoveredBucket, period, hoveredPoint.series)
     : null;
+  const tooltipRatio = tooltipGrowth?.ratio ?? null;
   const tooltipRatioColor = !tooltipRatio ? "var(--muted)" : tooltipRatio > 0 ? "#10b981" : "#ef4444";
 
   return (
@@ -586,7 +607,7 @@ export default function SalesDashboard() {
                       >
                         {hoveredPoint.series === "paid" ? "RECEBIDO" : "EM ABERTO"}
                       </text>
-                      {tooltipRatio !== null && (
+                      {tooltipGrowth && (
                         <>
                           <rect
                             x={tooltipX + tooltipWidth - 72}
@@ -605,7 +626,7 @@ export default function SalesDashboard() {
                             fontSize="10"
                             fontWeight="500"
                           >
-                            {formatRatio(tooltipRatio)}
+                            {tooltipRatio === null ? "Novo" : formatRatio(tooltipRatio)}
                           </text>
                         </>
                       )}
