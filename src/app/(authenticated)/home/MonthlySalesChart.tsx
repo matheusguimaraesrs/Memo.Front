@@ -103,7 +103,7 @@ export default function MonthlySalesChart() {
       {data ? (
         <div className="mt-4 flex flex-1 gap-2 overflow-x-auto">
           <div aria-hidden="true" className="flex shrink-0 flex-col pb-6">
-            <div className="flex min-h-48 flex-1 flex-col justify-between text-right text-[10px] leading-none text-muted">
+            <div className="flex min-h-48 flex-1 flex-col justify-between text-right text-xs leading-none text-muted">
               {ticks.map((tick) => (
                 <span key={tick}>{measure === "amount" ? compactCurrencyFormatter.format(tick) : countFormatter.format(tick)}</span>
               ))}
@@ -139,12 +139,12 @@ export default function MonthlySalesChart() {
                       );
                     })}
                   </div>
-                  <span aria-hidden="true" className="mt-2 h-4 text-[10px] uppercase text-muted">{name.slice(0, 3)}</span>
+                  <span aria-hidden="true" className="mt-2 h-4 text-xs uppercase text-muted">{name.slice(0, 3)}</span>
 
                   {active?.month === month.month && (
                     <div
                       aria-hidden="true"
-                      className={`pointer-events-none absolute top-2 z-10 w-52 rounded-xl border border-border bg-surface p-3 text-xs shadow-lg ${
+                      className={`pointer-events-none absolute top-2 z-10 w-60 rounded-xl border border-border bg-surface p-3 text-xs shadow-lg ${
                         index < 6 ? "left-full" : "right-full"
                       }`}
                     >

@@ -17,6 +17,8 @@ export type OrderAction =
 interface OrderDialogsProps {
   action: OrderAction | null;
   references: OrderReferences;
+  /** O faturamento só é oferecido no Kanban. */
+  canBill?: boolean;
   onAction: (action: OrderAction) => void;
   onClose: () => void;
   onDone: (message: string) => void;
@@ -46,7 +48,7 @@ function toOrderInput(data: SaleInput): OrderInput {
   };
 }
 
-export default function OrderDialogs({ action, references, onAction, onClose, onDone }: OrderDialogsProps) {
+export default function OrderDialogs({ action, references, canBill = false, onAction, onClose, onDone }: OrderDialogsProps) {
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const order = action && action.type !== "create" ? action.order : null;
@@ -95,7 +97,7 @@ export default function OrderDialogs({ action, references, onAction, onClose, on
           <OrderDetails
             order={action.order}
             references={references}
-            onBill={() => onAction({ type: "bill", order: action.order })}
+            onBill={canBill ? () => onAction({ type: "bill", order: action.order }) : undefined}
             onEdit={() => onAction({ type: "edit", order: action.order })}
             onCancelOrder={() => onAction({ type: "cancel", order: action.order })}
           />

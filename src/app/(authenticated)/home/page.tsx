@@ -4,11 +4,10 @@ import SalesDashboard from "./SalesDashboard";
 import SalesGoalsCard from "./SalesGoalsCard";
 import SalesPerformanceCard from "./SalesPerformanceCard";
 import SalesRankings from "./SalesRankings";
-import SellerPerformanceCard from "./SellerPerformanceCard";
 
 export default function HomePage() {
   return (
-    <section aria-label="Desempenho de vendas" className="mx-auto w-full max-w-7xl">
+    <section aria-label="Desempenho geral" className="mx-auto w-full max-w-7xl">
       <div className="flex flex-col gap-4 lg:flex-row">
         <SalesPerformanceCard />
         <DollarQuoteCard />
@@ -21,7 +20,6 @@ export default function HomePage() {
         <SalesGoalsCard />
       </div>
       <SalesRankings />
-      <SellerPerformanceCard />
     </section>
   );
 }

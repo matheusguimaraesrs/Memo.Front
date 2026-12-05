@@ -134,13 +134,6 @@ export default function OrdersPage() {
                   <div className="flex items-center justify-end gap-2">
                     {order.status === "OPEN" && (
                       <>
-                        <button
-                          type="button"
-                          onClick={() => open({ type: "bill", order })}
-                          className="rounded-xl bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary-hover"
-                        >
-                          Faturar
-                        </button>
                         <UpdateButton label="Alterar pedido" onClick={() => open({ type: "edit", order })} />
                         <button
                           type="button"

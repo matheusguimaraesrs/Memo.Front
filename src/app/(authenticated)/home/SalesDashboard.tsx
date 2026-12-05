@@ -9,7 +9,7 @@ type Metric = "sales" | "commission";
 
 const metrics: { value: Metric; label: string }[] = [
   { value: "sales", label: "Vendas" },
-  { value: "commission", label: "Comissão" },
+  { value: "commission", label: "Lucro" },
 ];
 
 interface ChartBucket {
@@ -273,11 +273,11 @@ function GrowthBadge({ ratio, description }: { ratio: number | null; description
   return (
     <span className="flex items-center gap-2">
       <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${style}`}>
-        {ratio !== 0 && <span aria-hidden="true" className="text-[9px]">{ratio > 0 ? "▲" : "▼"}</span>}
+        {ratio !== 0 && <span aria-hidden="true" className="text-[11px]">{ratio > 0 ? "▲" : "▼"}</span>}
         <span className="sr-only">{label} </span>
         {percentFormatter.format(Math.abs(ratio))}
+        <span className="sr-only"> ({description})</span>
       </span>
-      <span className="text-xs text-muted">{description}</span>
     </span>
   );
 }
@@ -364,7 +364,7 @@ export default function SalesDashboard() {
     };
   }, []);
 
-  // Na aba de comissão o gráfico é o mesmo, somando a comissão no lugar do valor da parcela.
+  // Na aba de lucro o gráfico é o mesmo, somando a comissão no lugar do valor da parcela.
   const entries = useMemo(
     () => metric === "commission"
       ? cashFlow.map((entry) => ({ ...entry, amount: entry.commission }))
@@ -383,8 +383,8 @@ export default function SalesDashboard() {
 
   const chartWidth = 920;
   const chartHeight = 320;
-  const left = 64;
-  const right = 18;
+  const left = 100;
+  const right = 28;
   const top = 20;
   const bottom = 48;
   const plotWidth = chartWidth - left - right;
@@ -430,7 +430,7 @@ export default function SalesDashboard() {
       .map((point) => point.x),
   );
   const getOverlapShift = (x: number) => (overlappingX.has(x) ? 5 : 0);
-  const tooltipWidth = 184;
+  const tooltipWidth = 200;
   const tooltipHeight = 68;
   const tooltipX = hoveredPoint
     ? Math.max(left + 4, Math.min(
@@ -478,7 +478,7 @@ export default function SalesDashboard() {
             </div>
             <div>
               <p className="text-sm text-muted">
-                {metric === "commission" ? "Comissão no período" : "Total no período"}
+                {metric === "commission" ? "Lucro no período" : "Total no período"}
               </p>
               <div className="mt-1 flex flex-wrap items-center gap-3">
                 <p className="text-3xl font-semibold tracking-tight">
@@ -526,9 +526,6 @@ export default function SalesDashboard() {
         </div>
 
         <div className="border-t border-border px-3 py-4 sm:px-5">
-          <p className="mb-3 px-2 text-xs text-muted">
-            Pagas pela data do recebimento; em aberto pela data de vencimento.
-          </p>
           {loading ? (
             <p role="status" className="px-2 py-12 text-center text-sm text-muted">
               Carregando dados de vendas...
@@ -543,7 +540,7 @@ export default function SalesDashboard() {
                 <svg
                   viewBox={`0 0 ${chartWidth} ${chartHeight}`}
                   role="img"
-                  aria-label={`Gráfico de ${metric === "commission" ? "comissão sobre " : ""}vendas pagas e parcelas em aberto para ${periodDescription}`}
+                  aria-label={`Gráfico de ${metric === "commission" ? "lucro sobre " : ""}vendas pagas e parcelas em aberto para ${periodDescription}`}
                   className="min-w-[640px] w-full"
                 >
                   <defs>
@@ -576,7 +573,7 @@ export default function SalesDashboard() {
                           x={left - 10}
                           y={y + 4}
                           textAnchor="end"
-                          className="fill-muted text-[11px]"
+                          className="fill-muted text-[13px]"
                         >
                           {compactCurrencyFormatter.format(scaleMaximum * fraction)}
                         </text>
@@ -673,7 +670,7 @@ export default function SalesDashboard() {
                         x={tooltipX + 28}
                         y={tooltipY + 23}
                         fill="var(--muted)"
-                        fontSize="10"
+                        fontSize="11"
                         fontWeight="500"
                       >
                         {hoveredPoint.series === "paid" ? "RECEBIDO" : "EM ABERTO"}
@@ -694,7 +691,7 @@ export default function SalesDashboard() {
                             y={tooltipY + 22.5}
                             textAnchor="middle"
                             fill={tooltipRatioColor}
-                            fontSize="10"
+                            fontSize="11"
                             fontWeight="500"
                           >
                             {tooltipRatio === null ? "Novo" : formatRatio(tooltipRatio)}
@@ -705,7 +702,7 @@ export default function SalesDashboard() {
                         x={tooltipX + 14}
                         y={tooltipY + 45}
                         fill="var(--foreground)"
-                        fontSize="14"
+                        fontSize="15"
                         fontWeight="600"
                       >
                         {currencyFormatter.format(hoveredPoint.point.value)}
@@ -714,7 +711,7 @@ export default function SalesDashboard() {
                         x={tooltipX + 14}
                         y={tooltipY + 59}
                         fill="var(--muted)"
-                        fontSize="10"
+                        fontSize="11"
                       >
                         {hoveredPoint.point.label}
                         {tooltipGrowth?.reference && ` · ${tooltipGrowth.reference}`}
@@ -736,7 +733,7 @@ export default function SalesDashboard() {
                         x={x}
                         y={chartHeight - 14}
                         textAnchor="middle"
-                        className="fill-muted text-[10px]"
+                        className="fill-muted text-[12px]"
                       >
                         {bucket.label}
                       </text>

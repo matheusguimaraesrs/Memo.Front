@@ -7,7 +7,7 @@ import type { OrderReferences } from "./useOrderReferences";
 interface OrderDetailsProps {
   order: Order;
   references: OrderReferences;
-  onBill: () => void;
+  onBill?: () => void;
   onEdit: () => void;
   onCancelOrder: () => void;
 }
@@ -121,13 +121,15 @@ export default function OrderDetails({ order, references, onBill, onEdit, onCanc
               >
                 Editar
               </button>
-              <button
-                type="button"
-                onClick={onBill}
-                className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
-              >
-                Faturar
-              </button>
+              {onBill && (
+                <button
+                  type="button"
+                  onClick={onBill}
+                  className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
+                >
+                  Faturar
+                </button>
+              )}
             </>
           )}
           {order.saleId && (

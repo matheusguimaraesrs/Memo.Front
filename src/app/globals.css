@@ -29,6 +29,14 @@
   --map-5: #104281;
 }
 
+/* Textos pequenos um degrau maiores que o padrão do Tailwind, para facilitar a leitura. */
+@theme {
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.25rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.375rem;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -57,7 +65,7 @@
   --surface: #172635;
   --surface-muted: #223749;
   --border: #34495c;
-  --muted: #a5b6c5;
+  --muted: #bfcdda;
   --primary: #53b3e3;
   --primary-hover: #79c9ef;
   --primary-foreground: #0e283a;
@@ -65,7 +73,7 @@
   --sidebar: #1d3e59;
   --sidebar-border: #36566f;
   --sidebar-foreground: #eff5f9;
-  --sidebar-muted: #aabbca;
+  --sidebar-muted: #c3d1de;
   --sidebar-hover: #294b67;
   --sidebar-active: #51b4e3;
   --series-billed: #338ced;
@@ -87,7 +95,7 @@
     --surface: #172635;
     --surface-muted: #223749;
     --border: #34495c;
-    --muted: #a5b6c5;
+    --muted: #bfcdda;
     --primary: #53b3e3;
     --primary-hover: #79c9ef;
     --primary-foreground: #0e283a;
@@ -95,7 +103,7 @@
     --sidebar: #1d3e59;
     --sidebar-border: #36566f;
     --sidebar-foreground: #eff5f9;
-    --sidebar-muted: #aabbca;
+    --sidebar-muted: #c3d1de;
     --sidebar-hover: #294b67;
     --sidebar-active: #51b4e3;
     --series-billed: #338ced;

@@ -186,6 +186,7 @@ export default function OrdersKanbanPage() {
       <OrderDialogs
         action={action}
         references={references}
+        canBill
         onAction={open}
         onClose={() => setAction(null)}
         onDone={(done) => {

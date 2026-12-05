@@ -97,7 +97,7 @@ function GoalTooltip({ title, color, achieved, goal }: {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 w-60 -translate-x-1/2 rounded-xl border border-border bg-surface p-3 text-xs shadow-lg"
+      className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 w-64 -translate-x-1/2 rounded-xl border border-border bg-surface p-3 text-xs shadow-lg"
     >
       <div className="flex items-center justify-between gap-3">
         <p className="flex items-center gap-2 font-semibold">

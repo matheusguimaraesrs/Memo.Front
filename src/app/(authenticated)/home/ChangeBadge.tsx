@@ -19,7 +19,7 @@ export default function ChangeBadge({ current, previous, lowerIsBetter = false }
 
   return (
     <span className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold ${style}`}>
-      {ratio !== 0 && <span aria-hidden="true" className="text-[9px]">{ratio > 0 ? "▲" : "▼"}</span>}
+      {ratio !== 0 && <span aria-hidden="true" className="text-[11px]">{ratio > 0 ? "▲" : "▼"}</span>}
       <span className="sr-only">{ratio > 0 ? "Alta de" : ratio < 0 ? "Queda de" : "Estável:"} </span>
       {percentFormatter.format(Math.abs(ratio))}
     </span>
